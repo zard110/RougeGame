@@ -271,6 +271,7 @@ func records() -> void:
 	buttons()
 
 func story() -> void:
+	if app.can_practice(): practice_bell()
 	var r := Rect2(106,395,1068,251)
 	panel(r,Color("0a1b21f5"),GOLD,14)
 	stroke(Rect2(146,367,305,75))
@@ -291,11 +292,12 @@ func story() -> void:
 		var k = app.settings.keys
 		var hint := "%s %s %s %s 移动    %s 连斩    %s 闪避    Esc 跳过"%[k.up,k.left,k.down,k.right,k.attack,k.dash]
 		if app.page>0: hint = "%s 投镖，走位后再按 %s 收镖破甲    %s 饮药    Esc 跳过"%[k.dart,k.dart,k.potion]
+		if app.can_practice(): hint = "投镖练习不会消耗招式。回车继续，Esc 跳过，稍候自动开战。"
 		txt(hint,168,612,20,GOLD,false,626)
 	elif app.story_end!="archive": txt("回车继续    Esc 跳过    稍候自动继续",168,612,19,MUTED)
 	else: txt("回车继续    Esc 返回故事目录",168,612,19,MUTED)
 	if app.story_end!="archive" and not app.settings.low_fx:
-		var progress := clampf(app.elapsed/maxf(6.0,app.lines[app.page].length()*0.22),0,1)
+		var progress := clampf(app.elapsed/app.story_duration(),0,1)
 		draw_line(Vector2(168,572),Vector2(1111,572),FAINT,2)
 		draw_line(Vector2(168,572),Vector2(168+943*progress,572),GOLD,2)
 	buttons()
@@ -326,3 +328,61 @@ func guide() -> void:
 		txt(names[i],212,205+i*46,20,GOLD,false,173,true)
 		txt(desc[i],416,205+i*46,22,WHITE,false,631)
 	buttons()
+
+# The bell and cord are part of the narrator's overlay. No simulation state is changed.
+func practice_bell() -> void:
+	var stage: int = app.lesson
+	var since: float = app.elapsed-app.lesson_start
+	var recall: float = app.elapsed-app.lesson_return if stage==2 else -1
+	var swing := sin(recall*19.0)*exp(-2*recall) if recall>=0 else 0.0
+	var short_fx: bool = app.settings.low_fx
+	if short_fx: swing = 0
+	var hand := Vector2(267,353)
+	var hook := Vector2(910,83)
+	var pivot := hook+Vector2(0,84).rotated(swing*0.17)
+	var anchor := pivot+Vector2(0,34).rotated(swing*0.48)
+	# Braided suspension and a cut-paper brass shell
+	draw_line(hook-Vector2(0,83),pivot,INK,10,true)
+	draw_line(hook-Vector2(0,83),pivot,RED,6,true)
+	draw_set_transform(pivot,swing*.48)
+	draw_arc(Vector2.ZERO,12,0,TAU,30,INK,11,true)
+	draw_arc(Vector2.ZERO,12,0,TAU,30,GOLD,6,true)
+	draw_circle(Vector2(0,64),10,INK)
+	draw_circle(Vector2(0,64),7,GOLD)
+	var bell := PackedVector2Array([Vector2(-41,60),Vector2(-31,45),Vector2(-25,19),
+		Vector2(-15,9),Vector2(15,9),Vector2(25,19),Vector2(31,45),Vector2(41,60),Vector2(-41,60)])
+	draw_colored_polygon(bell,Color("ce873c"))
+	draw_polyline(bell,INK,6,true)
+	draw_colored_polygon([Vector2(-27,45),Vector2(-21,20),Vector2(-13,13),Vector2(1,13),
+		Vector2(-3,45)],GOLD)
+	draw_line(Vector2(-29,47),Vector2(29,47),INK,4,true)
+	draw_line(Vector2(-32,54),Vector2(32,54),GOLD,5,true)
+	knot(Vector2(0,31),10,INK)
+	draw_set_transform(Vector2.ZERO)
+	if recall>=0 and not short_fx:
+		for side in [-1,1]:
+			for j in 3:
+				var radius := 50.0+fposmod(recall*104+j*21,63)
+				var angle := PI if side<0 else 0.0
+				draw_arc(anchor,radius,angle-.4,angle+.4,16,Color(WHITE,clampf(1.2-recall,0,1)),4,true)
+	if stage>0:
+		var t := clampf(since/.32,0,1)
+		if recall>=0: t = clampf(1-recall/.29,0,1)
+		if short_fx: t = 0.0 if recall>=0 else 1.0
+		var tip := hand.lerp(anchor,t)
+		if t>0.01:
+			var cord := PackedVector2Array()
+			for i in 24:
+				var f := i/23.0
+				cord.append(hand.lerp(tip,f)+Vector2(0,sin(f*PI)*16*(1-t)))
+			draw_polyline(cord,INK,9,true)
+			draw_polyline(cord,RED,6,true)
+			draw_polyline(cord,Color("ff915a"),1.5,true)
+			draw_set_transform(tip,hand.angle_to_point(anchor))
+			draw_colored_polygon([Vector2(-26,-9),Vector2(18,0),Vector2(-26,9),Vector2(-19,0)],INK)
+			draw_colored_polygon([Vector2(-20,-5),Vector2(12,0),Vector2(-20,5)],WHITE)
+			draw_set_transform(Vector2.ZERO)
+	var action := app.settings.keys.dart as String
+	var message: String = ["按 %s 或右键投镖，牵住断铃"%action,"再按 %s 或右键收镖，拉响断铃"%action,"铃响了，循着红绳去找风。"][stage]
+	panel(Rect2(350,105,482,63),Color("102128f5"),GOLD)
+	txt(message,365,136,24,WHITE,false,452,true)

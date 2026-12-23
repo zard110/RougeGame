@@ -26,6 +26,10 @@ var pulses := {}
 var mouse_aim := false
 var run_id := 0
 var page := -1
+var lesson := 0
+var lesson_start := 0.0
+var lesson_return := 0.0
+var bell_rung := false
 var lines := []
 var story_title := ""
 var story_end := "play"
@@ -66,7 +70,7 @@ func cue(id: String) -> void:
 	if sound and (not test or test.audible): sound.play_sfx(id)
 
 func music(track: String) -> void:
-	if sound: sound.play_music(track)
+	if sound and (not test or not test.draining): sound.play_music(track)
 
 func note(msg: String) -> void:
 	flash = msg
@@ -107,7 +111,7 @@ func begin(style: String, seed_value: int, resume := false) -> void:
 	else:
 		profile.data.serial += 1
 		run_id = profile.data.serial
-		sim.start(seed_value, style)
+		sim.start(test.seed_value if test else seed_value, style)
 	if battle: battle.queue_free()
 	battle = load(VIEW_PATH).new()
 	add_child(battle)
@@ -126,11 +130,37 @@ func load_room(index: int) -> void:
 	save_run()
 
 func tell(heading: String, text: Array, dest: String, index := 0) -> void:
+	lesson = 0
+	bell_rung = false
 	story_title = heading
 	lines = text
 	story_end = dest
 	page = index
 	change("story")
+
+func can_practice() -> bool:
+	return state=="story" and page==1 and story_end=="play" and sim and sim.room==1 and profile.data.runs==0
+
+func practice() -> void:
+	if lesson==0:
+		lesson_start = elapsed
+		lesson = 1
+		cue("cast")
+	elif lesson==1:
+		lesson = 2
+		lesson_return = maxf(elapsed,lesson_start+0.42)
+		cue("recall")
+
+func tick_lesson() -> void:
+	if not can_practice() or lesson!=2: return
+	if elapsed>=lesson_return and not bell_rung:
+		cue("choice")
+		bell_rung = true
+	if elapsed>=lesson_return+0.95: advance()
+
+func story_duration() -> float:
+	if can_practice() and lesson>0: return maxf(8.0,maxf(lesson_start+5.0,lesson_return+1.0))
+	return maxf(6.0,lines[page].length()*0.22)
 
 func advance(skip := false) -> void:
 	if skip or page + 1 >= lines.size():
@@ -302,7 +332,7 @@ func rebind(code: Key) -> void:
 	cue("ui_accept")
 
 func _input(event: InputEvent) -> void:
-	if state.is_empty(): return
+	if test or state.is_empty(): return
 	if event is InputEventKey:
 		if event.echo: return
 		var code: Key = event.keycode
@@ -314,6 +344,7 @@ func _input(event: InputEvent) -> void:
 			var win := get_window()
 			win.mode = Window.MODE_WINDOWED if win.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		elif code == KEY_ESCAPE: back()
+		elif can_practice() and key_names.get(code,"")=="dart": practice()
 		elif state == "play":
 			if key_names.has(code):
 				var action: String = key_names[code]
@@ -337,7 +368,8 @@ func _input(event: InputEvent) -> void:
 				if event.button_index == MOUSE_BUTTON_RIGHT and click: pulses.dart = true
 			return
 		if click and event.button_index == MOUSE_BUTTON_RIGHT:
-			if binding != "": binding = ""
+			if can_practice(): practice()
+			elif binding != "": binding = ""
 			else: back()
 			return
 		if binding != "": return
@@ -363,11 +395,12 @@ func controls() -> Dictionary:
 func _physics_process(dt: float) -> void:
 	elapsed += dt
 	flash_time -= dt
+	tick_lesson()
 	if test:
 		test.advance()
 	elif state == "play":
 		step(controls())
-	elif state == "story" and story_end != "archive" and elapsed > maxf(6.0,lines[page].length()*0.22):
+	elif state == "story" and story_end != "archive" and elapsed > story_duration():
 		advance()
 	menu.queue_redraw()
 

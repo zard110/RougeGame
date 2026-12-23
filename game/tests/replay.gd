@@ -27,6 +27,10 @@ var benchmark := 0
 var intervals := PackedInt64Array()
 var last_draw := 0
 var warmup := 30
+var demo := false
+var choice_frames := 0
+var held_frames := 0
+var draining := false
 
 func configure(root, args: PackedStringArray) -> bool:
 	app = root
@@ -44,6 +48,8 @@ func configure(root, args: PackedStringArray) -> bool:
 	style = options.get("style",style)
 	benchmark = int(options.get("benchmark",0))
 	frames = maxi(int(options.get("frames",1)),1)
+	demo = options.get("demo-intro","0")=="1"
+	choice_frames = maxi(0,roundi(60*float(options.get("choice-sec","0"))))
 	headless = DisplayServer.get_name()=="headless"
 	out = ProjectSettings.globalize_path(options.get("out","res://../work/replay-"+str(OS.get_process_id()))).simplify_path()
 	folder = out.path_join("test-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec()))
@@ -64,8 +70,11 @@ func start() -> void:
 		return
 	log_file.store_line(JSON.stringify({"options":options,"profile":folder,"display":DisplayServer.get_name()}))
 	app.settings.low_fx = options.get("low-fx","0")=="1"
-	match target:
-		"title","styles","settings","bindings","records","guide": app.change(target)
+	if demo and (style!="裂甲" or benchmark>0):
+		fail("intro uses the first unlocked style")
+		return
+	match "title" if demo else target:
+		"title","styles","settings","bindings","records","guide": app.change("title" if demo else target)
 		"pause","archive","story","combat","hud","boss","choice","win","loss","ending","continue","confirm":
 			app.begin(style,seed_value)
 			if not app.sim:
@@ -115,10 +124,17 @@ func seek() -> bool:
 func actions() -> Dictionary:
 	if target=="loss" and app.sim.room>=room: return {}
 	if driver=="idle": return {}
-	return bot.input(app.sim,route,driver)
+	var result := bot.input(app.sim,route,driver)
+	if ready and result.get("interact",false):
+		if held_frames < choice_frames:
+			held_frames += 1
+			return {}
+		held_frames = 0
+	return result
 
 func record(a: Dictionary) -> void:
 	var d := {"frame":frame,"state":app.state,"actions":a}
+	if app.state=="story": d.page = app.page
 	if app.sim:
 		var s = app.sim
 		d.merge({"mode":s.mode,"room":s.room,"tick":s.tick,"room_tick":s.room_tick,"hp":s.player.hp,
@@ -136,15 +152,27 @@ func advance() -> void:
 		elif app.state=="story": app.advance(true)
 		elif app.state=="result": fail("run ended before sampling completed")
 		return
+	# Movie Maker advances its mixer only when a frame is encoded.
+	if options.get("movie-only","0")=="1" and frame==maxi(0,frames-4) and app.sound:
+		draining = true
+		audible = false
+		app.sound.stop_all()
 	if frame>0 and target!="hud":
 		var a := {}
-		if app.state=="play":
+		if demo and frame in [90,180]:
+			app.accept()
+			a = {"menu_confirm":true}
+		elif app.state=="play":
 			a = actions()
 			app.step(a)
+		elif app.can_practice() and options.get("lesson","0")=="1":
+			if (app.lesson==0 and app.elapsed>=0.42) or (app.lesson==1 and app.elapsed>=1.53):
+				app.practice()
+				a = {"practice":app.settings.keys.dart}
 		elif app.state=="story" and app.elapsed>=float(options.get("story-sec","2.5")):
 			app.advance()
 		record(a)
-	if not headless and not Engine.is_movie_maker_enabled():
+	if not headless and options.get("movie-only","0")!="1":
 		waiting = true
 		await RenderingServer.frame_post_draw
 		var image: Image = app.get_viewport().get_texture().get_image()
