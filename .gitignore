@@ -1,0 +1,8 @@
+/work/
+/dist/
+**/.godot/
+**/__pycache__/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
