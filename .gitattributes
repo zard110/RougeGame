@@ -1,0 +1,8 @@
+# Keep script literals and Godot text resources identical on every platform.
+* text=auto eol=lf
+*.gd text eol=lf
+
+*.png binary -eol
+*.ogg binary -eol
+*.wav binary -eol
+*.ttf binary -eol

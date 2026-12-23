@@ -266,7 +266,11 @@ func piece(id:String, dye:String = "") -> Texture2D:
 		return tiles[key]
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="100" viewBox="-64 -50 128 100">'
 	var swaps:Dictionary = DYES.get(dye,{})
-	for line in CUTS[id].split("\n",false):
+	var paths:String = CUTS[id]
+	for raw_line in paths.replace("\r\n","\n").split("\n",false):
+		var line := raw_line.strip_edges()
+		if line.is_empty():
+			continue
 		var tone:String = swaps.get(line[0],line[0])
 		svg += '<path fill="#%s" d="%s"/>' % ["fff2be" if dye=="edge" else INKS[tone],line.substr(2)]
 	var img := Image.new()

@@ -133,7 +133,11 @@ func get_cut(key:String) -> Texture2D:
 		return images[key]
 	var box:Rect2 = CUTS[key][0]
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="%d %d %d %d">' % [box.size.x,box.size.y,box.position.x,box.position.y,box.size.x,box.size.y]
-	for path in CUTS[key][1].split("\n",false):
+	var paths:String = CUTS[key][1]
+	for line in paths.replace("\r\n","\n").split("\n",false):
+		var path := line.strip_edges()
+		if path.is_empty():
+			continue
 		svg += '<path fill="#%s" d="%s"/>'%[DYES[path[0]],path.substr(2)]
 	var art := Image.new()
 	var err := art.load_svg_from_string(svg+"</svg>",1.65)
