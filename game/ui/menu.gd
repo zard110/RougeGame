@@ -28,7 +28,7 @@ func rebuild() -> void:
 	for i in n:
 		match app.state:
 			"title": boxes.append(Rect2(96,260+i*53,350,49))
-			"pause": boxes.append(Rect2(462,224+i*66,356,55))
+			"pause": boxes.append(Rect2(462 if app.sim.upgrades.is_empty() else 212,224+i*66,356,55))
 			"styles": boxes.append(Rect2(163+325*i,207,304,287) if i<3 else Rect2(511,541,258,52))
 			"settings": boxes.append(Rect2(321,179+68*i,638,55))
 			"bindings": boxes.append(Rect2(227+421*floori(i/5.0),189+66*(i%5),405,53) if i<10 else Rect2(510,545,260,52))
@@ -164,10 +164,7 @@ func _draw() -> void:
 	backdrop()
 	match app.state:
 		"title": title()
-		"pause":
-			frame("暂歇",512,523)
-			center_text("%s   ·   第 %d 间   %s"%[app.sim.player.style,app.sim.room,app.sim.title],193,20,MUTED)
-			buttons()
+		"pause": pause_sheet()
 		"confirm":
 			frame("重新启程",721,290)
 			center_text("这会放弃未完成的旅程，本局不计入战绩。",334,23)
@@ -310,7 +307,7 @@ func result() -> void:
 	line_art(271,240,738)
 	for i in 4:
 		var x := 253+193*i
-		txt(["战斗时间","击败","造成伤害","饮药"][i],x,284,20,MUTED,false,193,true)
+		txt(["本局用时","击败","造成伤害","饮药"][i],x,284,20,MUTED,false,193,true)
 		txt(str([duration(s.tick),s.stats.kills,s.stats.damage,s.stats.flasks][i]),x,329,29,GOLD,false,193,true)
 	line_art(271,377,738)
 	center_text("本局强化   "+("、".join(s.upgrades) if s.upgrades else "无"),425,20,WHITE)
@@ -386,3 +383,18 @@ func practice_bell() -> void:
 	var message: String = ["按 %s 或右键投镖，牵住断铃"%action,"再按 %s 或右键收镖，拉响断铃"%action,"铃响了，循着红绳去找风。"][stage]
 	panel(Rect2(350,105,482,63),Color("102128f5"),GOLD)
 	txt(message,365,136,24,WHITE,false,452,true)
+
+func pause_sheet() -> void:
+	var s = app.sim
+	var buffs: Array = s.upgrades
+	frame("暂歇",512 if buffs.is_empty() else 1000,523)
+	center_text("%s   ·   第 %d 间   %s"%[s.player.style,s.room,s.title],193,20,MUTED)
+	buttons()
+	if buffs.is_empty(): return
+	draw_line(Vector2(609,240),Vector2(609,530),FAINT,1.5)
+	txt("本局强化",648,240,30,GOLD,true)
+	line_art(785,240,293)
+	for i in buffs.size():
+		var y := 291+46*i
+		txt(buffs[i],648,y,21,GOLD)
+		txt(s.Relics.TEXT[buffs[i]],748,y,20,WHITE,false,338)

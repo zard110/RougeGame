@@ -1,0 +1,91 @@
+# 缚风行
+
+大漠停风第三年，镖师循着一根逆风而动的红绳，闯过鸣沙古道、千轮机坊和逆风天台。每章穿过入口和两处分岔，击败守关首领。三章共 18 间，单局走过 12 间，六次二选一组成 64 条路线。
+
+## 开始游戏
+
+在 Windows x86-64 上解压整个发行包，双击 `FufengXing.exe`，保留同目录的 `FufengXing.pck`。无需装 Godot。用方向键或鼠标选择菜单，回车确认。Esc 跳过剧情、暂停或返回，F11 切换全屏。
+
+| 操作 | 默认输入 |
+|---|---|
+| 移动 | W、A、S、D |
+| 连斩 | 按住 J 或左键 |
+| 投镖与收镖 | K 或右键 |
+| 流派技、闪避、饮药 | L、空格、Q |
+| 确认路线 | 靠近出口按 E |
+
+键盘攻击自动瞄准，鼠标攻击朝向光标。先把镖钉在远处，再移动到敌人的另一边，等红绳穿过敌人时收镖破甲。用同一招触发锁柱。序章第二段可以按两次投镖键拉响断铃，也可直接继续。暂停后可看当局强化效果和招式手册、改键、调音量和切换低特效。
+
+首局用裂甲。打过铁甲驮将后结算解锁牵引，抵达第八间或完成三次结算解锁回旋。主动放弃一局不会增加结算次数。战败或通关会清除当局强化，保留战绩、流派、故事与设置。
+
+正常关闭窗口或暂停后选“保存并返回标题”即可续玩。游戏在换房、开放选路和暂停时也会写入记录。结算用时含战斗与选路，不计对白与暂停。Windows 存档在 `%APPDATA%\FufengXing`。退出后一起备份 `journey.0` 和 `journey.1`。两个文件交替写入，读取时优先使用最近的有效记录。
+
+## 从源码运行
+
+以下命令在仓库根目录使用 PowerShell。假设 Godot 4.8 Standard 控制台程序已在 PATH 中。如未加入 PATH，可将下方首行替换为 `$G = (Resolve-Path ../../Gogot/Godot_v4.8-stable_win64_console.exe).Path`，该相对路径适用于本机仓库，其他目录请按实际位置调整。首次运行先导入资源，或在项目管理器打开 `game/project.godot`。采用兼容性渲染器、1280×720 逻辑画布及 60 Hz 物理更新。
+
+```powershell
+$G = (Get-Command Godot_v4.8-stable_win64_console.exe).Source
+& $G --headless --path game --import
+& $G --path game
+```
+
+`game/app` 负责场景切换、输入、持久化，`game/ui` 绘制菜单和过场。`game/sim` 负责战斗与关卡，`game/view`、`game/art`、`game/audio` 提供战场画面和声音。模块接口见 [docs/contract.md](docs/contract.md)。
+
+## 可选的余烬工坊
+
+本地工作台需要 Python 3.10+ 和余烬工坊 1.1.0 的完整插件目录。默认寻找 `work/deps/ember-forge-codex/plugins/ember-forge/studio/launch.py`，可通过参数选择已有安装。脚本启动仅绑定 `127.0.0.1` 的服务，打开 `game/`，工作区在 `work/studio/`。按 Ctrl+C 结束。不自动安装依赖。
+
+```powershell
+./tools/studio.ps1 -Godot $G
+./tools/studio.ps1 -Godot $G -Launcher ../ember-forge/studio/launch.py -Python py -Workspace ./work/studio -NoBrowser
+```
+
+任选上面一条。第二条会在控制台打印本机网址。工坊只用来检查和预览，运行游戏或重建发行包无需安装。
+
+## 自动测试
+
+测试脚本使用仓库的 `work/` 目录，应用测试在独立目录保存。检查退出码、成功标记和日志，并排查引擎脚本错误。自动玩家根据当前战况提交输入。测试结果反映该策略的表现。
+
+```powershell
+& $G --headless --path game --script res://tests/app_suite.gd
+& $G --headless --path game --script res://tests/journey.gd
+& $G --headless --path game --script res://tests/sim_edges.gd
+& $G --headless --path game --script res://tests/sim_campaign.gd -- --seed=42 --route=all --driver=full
+```
+
+- `APP_OK` 覆盖菜单返回与翻页、改键、序章互动、暂停、断点续玩、存档损坏回退和结算去重。
+- `JOURNEY_OK` 从标题选择裂甲，每一间保存再继续。自动玩家通关后重试牵引、战败重试回旋、回看结局并续玩。
+- `sim_campaign.gd` 支持六位路线或 `all`，上路为 0，下路为 1。策略可选 `basic`、`dodge`、`full` 或 `all`，可用 `--trace=1` 记录逐帧输入。
+
+## 实机画面、录像与运行帧率
+
+以下参数仅编辑器构建读取。图形取帧需有显示环境，`--headless` 可快速复跑输入并写日志。每次用新的输出目录，避免同名图片和日志覆盖。PNG 取自游戏视口，录像使用 Godot Movie Maker 的项目分辨率。
+
+```powershell
+$out = Join-Path $PWD "work/frame-$(Get-Date -Format yyyyMMdd-HHmmss)"
+& $G --path game --resolution 1600x900 --fixed-fps 60 -- --capture=boss --room=4 --offset=160 --route=000000 --seed=42 "--out=$out"
+$film = Join-Path $PWD "work/movie-$(Get-Date -Format yyyyMMdd-HHmmss)"
+New-Item -ItemType Directory -Path $film | Out-Null
+& $G --path game --fixed-fps 60 --write-movie "$film/demo.avi" -- --capture=combat --demo-intro=1 --lesson=1 --choice-sec=2 --story-sec=2.5 --frames=1200 --movie-only=1 "--out=$film"
+& $G --path game --resolution 1920x1080 -- --capture=boss --room=4 --benchmark=600
+```
+
+- `--capture` 支持 title、styles、settings、bindings、records、guide、story、combat、choice、boss、pause、archive、continue、confirm、ending、win、loss。剧情用 `--page=1` 查看第二段。`--room` 是单局第几间，`--offset` 是进入该房间后模拟的帧数。目标由真实输入推进至指定状态，无法抵达时报错。每次写出 `replay.jsonl`。
+- `--frames=N` 连续输出 N 帧。录像时使用 `--movie-only=1` 省去逐张 PNG 并在末尾四帧释放音频。`--demo-intro=1` 从标题开始，依次停留 1.5 秒再进入初始流派和第一间。`--lesson=1` 触发序章投收镖。`--choice-sec` 设置抵达出口后等待的秒数，默认 0。
+- `--capture=hud --flasks=0` 为独立构造的界面压力测试，可改为 1 或 5，含低血量、技能冷却、底边站位及双预警。该画面不可作为通关证据。`--low-fx=1` 可关闭部分特效。
+- `--benchmark=600` 预热 30 帧后采集 600 个实际渲染间隔，不保存图片。保持图形渲染，不加 `--fixed-fps`。输出平均帧率、帧时分位数、分辨率、显卡与垂直同步模式。
+
+## Windows 导出和成品回归
+
+在 Godot 标准位置安装 4.8 匹配的导出模板，使用空的输出目录。发布预设为 Windows Desktop、x86-64 Release、外置 PCK，包含 ICU 数据并排除 `tests/`。构建脚本附带游戏说明、引擎第三方版权和两份字体许可。
+
+```powershell
+$dest = Join-Path $PWD "dist/win-$(Get-Date -Format yyyyMMdd-HHmmss)"
+./tools/build.ps1 -Godot $G -Destination $dest
+py -3 tools/windows_keys.py "$dest/FufengXing.exe" --godot $G
+```
+
+第二条命令需要 Windows 和 Python 3。工具用单独的 APPDATA 启动两次成品，只向核对过进程号的游戏窗口投递键盘消息。每次正常关闭后复制存档，用 Godot 独立断言同局、同房、战斗帧增长且两次都有挥刀。核对 `WIN_SAVES_OK` 和 `WIN_KEYS_OK`。
+
+引擎使用 [Godot](https://godotengine.org/license/)。字体来自 Google Fonts 的 Noto Sans SC 和 Ma Shan Zheng，授权见 [OFL.txt](game/fonts/OFL.txt) 与 [MaShanZheng-OFL.txt](game/fonts/MaShanZheng-OFL.txt)。
