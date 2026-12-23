@@ -10,8 +10,14 @@ var streams := {}
 var current := ""
 var frame_stamp := {}
 var cursor := 0
+var silent_headless := false
 
 func _ready() -> void:
+	# Headless tests still load every stream. Avoid scheduling playback on the
+	# dummy mixer, whose worker can outlive a short-lived test tree.
+	silent_headless = (DisplayServer.get_name()=="headless"
+		and AudioServer.get_driver_name()=="Dummy"
+		and Engine.get_write_movie_path().is_empty())
 	add_child(music)
 	for i in 5:
 		var voice := AudioStreamPlayer.new()
@@ -34,11 +40,13 @@ func play_music(track:String) -> void:
 	if track==current or not streams.has(track):
 		return
 	current = track
+	if silent_headless:
+		return
 	music.stream = streams[track]
 	music.play()
 
 func play_sfx(id:String) -> void:
-	if id not in SFX:
+	if silent_headless or id not in SFX:
 		return
 	var frame := Engine.get_physics_frames()
 	if frame_stamp.get(id,-1)==frame:
@@ -65,5 +73,6 @@ func stop_all() -> void:
 func _exit_tree() -> void:
 	stop_all()
 	streams.clear()
-	# The mixer services stop requests on its own thread. Drain its last buffer.
-	OS.delay_msec(75)
+	if not silent_headless:
+		# Give a live audio device time to drain its last buffer.
+		OS.delay_msec(75)
