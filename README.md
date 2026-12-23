@@ -4,7 +4,13 @@
 
 ## 开始游戏
 
-在 Windows x86-64 上解压整个发行包，双击 `FufengXing.exe`，保留同目录的 `FufengXing.pck`。无需装 Godot。用方向键或鼠标选择菜单，回车确认。Esc 跳过剧情、暂停或返回，F11 切换全屏。
+| 版本 | 打开方式 |
+|---|---|
+| Windows 原版 1.2 | 在 Windows x86-64 上完整解压，双击 `FufengXing.exe`，保留同目录的 `FufengXing.pck`。 |
+| 网页版 1.2 本机包 | 在 Windows 上完整解压 `FufengXing-Web-Windows.zip`，保留 `site/` 文件夹，双击 `FufengXing.exe`。默认浏览器会打开 <http://127.0.0.1:18756/>。游玩期间保留启动窗口，结束后关闭它即可。 |
+| 网页版 1.2 静态站 | 将 `FufengXing-Web.zip` 解压到静态服务器，访问对应网址。可部署在子目录。直接双击 `index.html` 无法运行。 |
+
+游玩无需安装 Godot。网页版请用支持 WebGL 2、WebAssembly 和 DecompressionStream 的新版浏览器。触屏设备建议横屏，轻触菜单选择，进入战斗后用左侧摇杆和右侧动作键。键鼠玩家用方向键或鼠标选择菜单，回车确认。Esc 跳过剧情、暂停或返回，F11 切换全屏。
 
 | 操作 | 默认输入 |
 |---|---|
@@ -20,7 +26,10 @@
 
 首局用裂甲。打过铁甲驮将后结算解锁牵引，抵达第八间或完成三次结算解锁回旋。主动放弃一局不会增加结算次数。战败或通关会清除当局强化，保留战绩、流派、故事与设置。
 
-正常关闭窗口或暂停后选“保存并返回标题”即可续玩。游戏在换房、开放选路和暂停时也会写入记录。结算用时含战斗与选路，不计对白与暂停。Windows 存档在 `%APPDATA%\FufengXing`。退出后一起备份 `journey.0` 和 `journey.1`。两个文件交替写入，读取时优先使用最近的有效记录。
+退出前建议暂停并选“保存并返回标题”。游戏在换房、开放选路和暂停时也会写入记录。结算用时含战斗与选路，不计对白与暂停。
+
+- Windows 原版存档在 `%APPDATA%\FufengXing`。退出后一起备份 `journey.0` 和 `journey.1`。两个文件交替写入，读取时优先使用最近的有效记录。
+- 网页版在浏览器的 `localStorage` 中交替保存两份记录，与 Windows 原版存档独立。续玩请使用同一浏览器、用户资料和来源（协议、主机名、端口）。本机包默认使用 `127.0.0.1:18756`。清除站点数据或退出无痕会话可能丢失进度。若页面提示“存档仅本次有效”，请在下次开始前允许浏览器保存站点数据。
 
 1.2 沿用 1.1 的存档与设置。三章和首领战各有配乐，同一章节的普通房间连续播放。切换曲目时交叉淡入淡出。可以在设置中分别调节音乐与音效。音频重制步骤见 [原画与音频](tools/art/README.md)。
 
@@ -81,6 +90,20 @@ New-Item -ItemType Directory -Path $film | Out-Null
 - `--frames=N` 连续输出 N 帧。录像时使用 `--movie-only=1` 省去逐张 PNG 并在末尾四帧释放音频。`--demo-intro=1` 从标题开始，依次停留 1.5 秒再进入初始流派和第一间。`--lesson=1` 触发序章投收镖。`--choice-sec` 设置抵达出口后等待的秒数，默认 0。
 - `--capture=hud --flasks=0` 为独立构造的界面压力测试，可改为 1 或 5，含低血量、技能冷却、底边站位及双预警。该画面不可作为通关证据。`--low-fx=1` 可关闭部分特效。
 - `--benchmark=600` 预热 30 帧后采集 600 个实际渲染间隔，不保存图片。保持图形渲染，不加 `--fixed-fps`。输出平均帧率、帧时分位数、分辨率、显卡与垂直同步模式。
+
+## Web 导出和打包
+
+在 Windows 上使用 Godot 4.8 stable Standard 和 PowerShell，沿用上面的 `$G`。脚本会在 `work/webbuild/` 下复制独立工程，优先复用本机模板，缺失时经 Godot 官方下载源获取并校验单线程 Web Release 模板。无需修改全局设置。推荐安装可选的 fontTools 以生成覆盖游戏文本的字体子集。
+
+```powershell
+py -3 -m pip install --target work/webbuild/lib fonttools==4.69.1
+$out = Join-Path $PWD "work/webbuild/web-$(Get-Date -Format yyyyMMdd-HHmmss)"
+./tools/build-web.ps1 -Godot $G -Destination $out -FontToolsPath work/webbuild/lib
+Compress-Archive -Path "$out/site/*" -DestinationPath "$out/FufengXing-Web.zip"
+Compress-Archive -Path "$out/local/*" -DestinationPath "$out/FufengXing-Web-Windows.zip"
+```
+
+没有 Python 时跳过第一行并省略 `-FontToolsPath work/webbuild/lib`，构建会保留完整字体。仅生成静态站时，给构建命令加 `-SiteOnly` 并省略最后一行。站点使用 WebGL 2 和单线程 WebAssembly，无需跨源隔离。模板离线安装、分块加载、本机启动参数和部署注意事项见 [Web 构建与部署](tools/web-server/README.md)。
 
 ## Windows 导出和成品回归
 

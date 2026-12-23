@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08171b">
+  <title>$GODOT_PROJECT_NAME</title>
+  <link rel="preload" href="art/title.webp" as="image">
+  <link rel="preload" href="art/brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fufeng.css">
+  $GODOT_HEAD_INCLUDE
+</head>
+<body>
+  <main id="field">
+    <div id="stage">
+      <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="缚风行游戏画面"></canvas>
+      <section id="cover" aria-label="载入游戏">
+        <h1>缚<span>风</span>行</h1>
+        <div class="seal">大漠</div>
+        <div id="line"><i id="fill"></i></div>
+        <div id="load">
+          <div class="row" role="status">
+            <span id="status">正在载入</span>
+            <output id="percent"></output>
+          </div>
+          <p id="detail">大漠停风第三年，红绳逆风而动。</p>
+          <button id="retry" hidden>重新载入</button>
+        </div>
+        <noscript>请启用 JavaScript 后重新载入游戏。</noscript>
+      </section>
+    </div>
+    <div id="pad" hidden>
+      <div id="stick" data-action="move" role="group" aria-label="移动摇杆"><i></i></div>
+      <button data-action="attack"><img src="art/hud_sword.png" alt=""><span>连斩</span></button>
+      <button data-action="dart"><img src="art/hud_dart.png" alt=""><span>投镖</span></button>
+      <button data-action="skill"><img src="art/hud_fist.png" alt=""><span>流派技</span></button>
+      <button data-action="dash"><img src="art/hud_boot.png" alt=""><span>闪避</span></button>
+      <button data-action="potion"><img src="art/hud_flask.png" alt=""><span>饮药</span><b></b></button>
+      <button data-action="interact">前往</button>
+    </div>
+    <aside id="tools" aria-label="网页控制" hidden>
+      <span id="saving" role="status"></span>
+      <button id="pause" title="暂停 (Esc)" aria-label="暂停" hidden>
+        <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg>
+      </button>
+      <button id="audio" title="静音" aria-label="静音" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-5v16l-5-5H3Z"/>
+          <path class="normal" d="M16 9q3 3 0 6m3-9q6 6 0 12"/>
+          <path class="alt" d="m16 9 6 6m0-6-6 6"/>
+        </svg>
+      </button>
+      <button id="fullscreen" title="全屏 (F11)" aria-label="全屏" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path class="normal" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+          <path class="alt" d="M10 4v6H4m10-6v6h6m0 4h-6v6m-10-6h6v6"/>
+        </svg>
+      </button>
+    </aside>
+    <div id="rotate">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <rect x="15" y="7" width="18" height="34" rx="3" transform="rotate(-55 24 24)"/>
+        <path d="M30 14.5 33.5 17M4 19a20 20 0 0 1 17-15m-5-3 5 3-3 5M44 29a20 20 0 0 1-17 15m5 3-5-3 3-5"/>
+      </svg>
+      <span>横屏游玩，视野更开阔</span>
+    </div>
+    <p id="notice" role="status" hidden></p>
+  </main>
+  <script type="application/json" id="config">$GODOT_CONFIG</script>
+  <script src="$GODOT_URL"></script>
+  <script src="fufeng.js"></script>
+</body>
+</html>

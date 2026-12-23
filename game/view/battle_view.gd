@@ -18,6 +18,7 @@ var ink_overlay := preload("res://view/overlay.gd").new()
 var body := FontVariation.new()
 var sim
 var settings:Dictionary
+var touch_ui := false
 var low:bool
 var time:float
 var offset := Vector2.ZERO

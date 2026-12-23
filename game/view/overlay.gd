@@ -158,11 +158,14 @@ func hud(c) -> void:
 	c.draw_texture_rect(WASH,Rect2(0,0,1280,101),false)
 	c.draw_set_transform(Vector2.ZERO)
 	var s = c.sim
+	if c.touch_ui and s.gates.is_empty(): return
 	if not s.gates.is_empty():
 		var next := ""
 		for g in s.gates:
 			if s.player.pos.distance_to(g.pos)<=88: next = g.title
 		var prompt := "靠近旗帜    按 %s 确认"%key_label(c.settings.keys.interact) if next=="" else "按 %s 前往   %s"%[key_label(c.settings.keys.interact),next]
+		if c.touch_ui:
+			prompt = "靠近旗帜，点按前往" if next=="" else "点按前往    "+next
 		lettering(c,Vector2(640,690),prompt,25,GOLD if next!="" else IVORY,false,1)
 		return
 	var p:Dictionary = s.player

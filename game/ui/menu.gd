@@ -124,10 +124,15 @@ func title() -> void:
 		if app.entries[i]=="继续旅程":
 			txt("第 %d 间"%app.profile.data.active.room,329,mid,18,WHITE)
 	foot_wash(145)
-	txt("方向键选择    回车确认    鼠标点击",87,662,22,WHITE)
-	var k := printwork.key_labels(app.settings.keys)
-	txt("%s 连斩    %s 投镖与收镖    %s 流派技    %s 闪避    Esc 暂停"%[k.attack,k.dart,k.skill,k.dash],542,662,22,WHITE,false,650)
-	txt("F11 切换全屏",87,696,18,GOLD)
+	if app.touch_ui:
+		txt("点按菜单选择    左手摇杆移动    右手按住连斩，轻点投镖",87,662,23,WHITE)
+	else:
+		txt("方向键选择    回车确认    鼠标点击",87,662,22,WHITE)
+		var k := printwork.key_labels(app.settings.keys)
+		txt("%s 连斩    %s 投镖与收镖    %s 流派技    %s 闪避    Esc 暂停"%[k.attack,k.dart,k.skill,k.dash],542,662,22,WHITE,false,650)
+	if not app.web: txt("F11 切换全屏",87,696,18,GOLD)
+	elif app.profile.persistent: txt("旅程自动保存在此浏览器中",87,696,18,GOLD)
+	else: txt("浏览器无法保存进度，刷新或关闭页面后将丢失本次进度",87,696,18,GOLD)
 
 func frame(title_text: String,w := 881.0,h := 565.0) -> void:
 	var rect := Rect2(640-w*.5,360-h*.5,w,h)
@@ -178,7 +183,10 @@ func _draw() -> void:
 		"result": result()
 		"story": story()
 		"guide": guide()
-	if app.state not in ["title","story"]:
+	if app.touch_ui:
+		if app.state=="settings": center_text("点按音量条调节音量，按键设置仅适用于外接键盘。",679,20,WHITE)
+		if app.state=="pause": center_text("再次投镖即可收镖，红绳穿过敌人时可以破甲。",679,20,WHITE)
+	elif app.state not in ["title","story"]:
 		foot_wash(96)
 		center_text("左右调节    回车确认    Esc 返回" if app.state == "settings" else "方向键选择    回车确认    Esc 返回",679,19,WHITE)
 	if app.flash_time>0 or app.profile.error!="":
@@ -203,7 +211,8 @@ func styles() -> void:
 		txt(NAMES[i],x,383,27,col,true,r.size.x,true)
 		txt(SKILLS[i],x,417,20,WHITE,false,r.size.x,true)
 		line_art(x+59,440,r.size.x-118)
-		txt("回车启程" if enabled else lock_text(i),x+14,465,19,col,false,r.size.x-28,true)
+		var start := "点按启程" if app.touch_ui else "回车启程"
+		txt(start if enabled else lock_text(i),x+14,465,19,col,false,r.size.x-28,true)
 	buttons(3)
 
 func setting_row(i: int, label: String, value: String) -> void:
@@ -239,7 +248,7 @@ func bindings() -> void:
 		draw_rect(Rect2(0,0,1280,720),Color("030d13af"))
 		panel(Rect2(334,275,612,157),INK)
 		center_text("请按下新键   ·   "+app.entries[app.focus],335,33,GOLD,true)
-		center_text("Esc 取消",392,19,MUTED)
+		center_text("按 Esc 或点按画面取消" if app.web else "Esc 取消",392,19,MUTED)
 
 func archive() -> void:
 	frame("故事回看")
@@ -296,7 +305,14 @@ func story() -> void:
 	rows.append(text)
 	for i in rows.size():
 		txt(rows[i],168,486+i*41,26,WHITE,false,937)
-	if app.story_end=="play" and app.sim.room==1:
+	if app.touch_ui:
+		var hint := "稍候自动继续" if app.story_end!="archive" else "点按跳过，返回故事目录"
+		if app.story_end=="play" and app.sim.room==1:
+			hint = "左手摇杆移动，右手按住连斩，轻点闪避。"
+			if app.page>0: hint = "投镖后绕到敌人另一侧，再点收镖破甲。"
+			if app.can_practice(): hint = "点按断铃练习投镖与收镖，稍候自动开战。"
+		txt(hint,168,612,21,GOLD,false,626)
+	elif app.story_end=="play" and app.sim.room==1:
 		var k := printwork.key_labels(app.settings.keys)
 		var hint := "%s %s %s %s 移动    %s 连斩    %s 闪避    Esc 跳过"%[k.up,k.left,k.down,k.right,k.attack,k.dash]
 		if app.page>0: hint = "%s 投镖，走位后再按 %s 收镖破甲    %s 饮药    Esc 跳过"%[k.dart,k.dart,k.potion]
@@ -332,6 +348,10 @@ func guide() -> void:
 	var k := printwork.key_labels(app.settings.keys)
 	var names := [k.up+" "+k.left+" "+k.down+" "+k.right,k.attack+" ／ 左键", k.dart+" ／ 右键",k.skill,k.dash,k.potion,k.interact]
 	var desc := ["移动。用鼠标指向目标，键盘攻击自动瞄准。","按住连斩，第三击威力更强。","投镖钉住落点，走位后再次按键，沿线收镖破甲。","施展所选流派的招式。","向移动方向闪避，穿过敌人的进攻。","饮药恢复体力。","靠近路口，确认所选路径。"]
+	if app.touch_ui:
+		names = ["左摇杆","连斩","投镖 ／ 收镖","流派技","闪避","饮药","前往"]
+		desc[0] = "拖动摇杆移动，攻击时自动瞄准。"
+		desc[2] = "投镖钉住落点，走位后点按收镖，沿线破甲。"
 	for i in names.size():
 		if i==0 and body.get_string_size(names[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>173:
 			txt(k.up+"   "+k.left,197,193,17,GOLD,false,203,true)
@@ -384,6 +404,8 @@ func practice_bell() -> void:
 			draw_set_transform(Vector2.ZERO)
 	var action := printwork.key_label(app.settings.keys.dart)
 	var message: String = ["按 %s 或右键投镖，牵住断铃"%action,"再按 %s 或右键收镖，拉响断铃"%action,"铃响了，循着红绳去找风。"][stage]
+	if app.touch_ui and stage<2:
+		message = "点按断铃投镖，牵住断铃" if stage==0 else "再点一次收镖，拉响断铃"
 	panel(Rect2(350,105,482,63),Color("102128f5"),GOLD)
 	txt(message,365,136,24,WHITE,false,452,true)
 
@@ -403,7 +425,8 @@ func pause_sheet() -> void:
 	if buffs.is_empty():
 		printwork.picture(self,4,Vector2(828,360),Vector2(165,135))
 		txt("投出绳镖后，绕到敌人身后。",591,464,21,ink,false,474,true)
-		txt("红绳穿过敌人时，按 %s 收镖破甲。"%printwork.key_label(app.settings.keys.dart),591,502,21,vermilion,false,474,true)
+		var recall := "红绳穿过敌人时，按 %s 收镖破甲。"%printwork.key_label(app.settings.keys.dart)
+		txt("红绳穿过敌人时，点按收镖破甲。" if app.touch_ui else recall,591,502,21,vermilion,false,474,true)
 	else:
 		for i in buffs.size():
 			var y := 304+42*i

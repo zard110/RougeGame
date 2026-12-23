@@ -41,9 +41,14 @@ var flash := ""
 var flash_time := 0.0
 var aiming := Vector2.ZERO
 var key_names := {}
+var web
+var touch_ui := false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	if OS.has_feature("web"):
+		web = preload("res://app/web.gd").new()
+		web.attach(self)
 	if OS.has_feature("editor") and not OS.get_cmdline_user_args().is_empty():
 		var test_path := "res://tests/replay.gd"
 		if ResourceLoader.exists(test_path):
@@ -58,6 +63,7 @@ func _ready() -> void:
 	menu.app = self
 	add_child(menu)
 	change("title")
+	if web: web.publish()
 	if test: test.start()
 
 func apply_settings() -> void:
@@ -81,10 +87,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		shutdown()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not test:
-		clear_actions()
-		if state == "play": change("pause")
+		lose_focus()
+
+func lose_focus() -> void:
+	clear_actions()
+	if state == "play": change("pause")
+	elif web and state == "story" and story_end == "play": save_run()
 
 func shutdown() -> void:
+	if web:
+		lose_focus()
+		return
 	save_run()
 	get_tree().quit()
 
@@ -114,6 +127,7 @@ func begin(style: String, seed_value: int, resume := false) -> void:
 		sim.start(test.seed_value if test else seed_value, style)
 	if battle: battle.queue_free()
 	battle = load(VIEW_PATH).new()
+	battle.touch_ui = touch_ui
 	add_child(battle)
 	move_child(battle,0)
 	load_room(profile.data.active.get("page",-1) if resume else 0)
@@ -212,7 +226,8 @@ func change(next: String, cursor := 0) -> void:
 	binding = ""
 	match state:
 		"title":
-			entries = ["启程","战绩与流派","故事回看","设置","退出游戏"]
+			entries = ["启程","战绩与流派","故事回看","设置"]
+			if not web: entries.append("退出游戏")
 			if not profile.data.active.is_empty(): entries.push_front("继续旅程")
 		"styles": entries = ["裂甲","牵引","回旋","返回"]
 		"pause": entries = ["继续战斗","招式手册","设置","故事回看","保存并返回标题"]
@@ -246,7 +261,8 @@ func back() -> void:
 		"confirm": change("styles",Profile.STYLES.find(pending_style))
 		"story": advance(true)
 		"styles","result": change("title")
-		"title": select_item(entries.size()-1)
+		"title":
+			if not web: select_item(entries.size()-1)
 
 func select_item(index: int) -> void:
 	if index == focus: return
@@ -333,12 +349,16 @@ func rebind(code: Key) -> void:
 
 func _input(event: InputEvent) -> void:
 	if test or state.is_empty(): return
+	if web and event is InputEventScreenTouch:
+		if event.pressed and not event.canceled and state != "play": click_menu(event.position)
+		return
 	if event is InputEventKey:
 		if event.echo: return
 		var code: Key = event.keycode
 		if not event.pressed:
 			held.erase(key_names.get(code,""))
 			return
+		if web and (event.ctrl_pressed or event.meta_pressed or event.alt_pressed or code==KEY_F11): return
 		if binding != "": rebind(code)
 		elif code == KEY_F11:
 			var win := get_window()
@@ -359,7 +379,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion or event is InputEventMouseButton:
 		var click: bool = event is InputEventMouseButton and event.pressed
 		if state == "play":
-			mouse_aim = not held.has("attack") or click
+			mouse_aim = (not held.has("attack") and not held.get("touch_attack",false)) or click
 			aiming = event.position
 			if event is InputEventMouseButton:
 				if event.button_index == MOUSE_BUTTON_LEFT:
@@ -372,27 +392,40 @@ func _input(event: InputEvent) -> void:
 			elif binding != "": binding = ""
 			else: back()
 			return
-		if binding != "": return
-		var target: int = menu.hit(event.position)
-		if target == -1: return
-		select_item(target)
 		if click and event.button_index == MOUSE_BUTTON_LEFT:
-			if state=="settings" and focus<2 and event.position.x >= 573:
-				settings[label_to_key()] = clampf(snappedf((event.position.x-600)/280,0.05),0,1)
-				apply_settings()
-				profile.commit()
-				cue("ui_move")
-			else: accept()
+			click_menu(event.position)
+		elif binding == "":
+			var target: int = menu.hit(event.position)
+			if target != -1: select_item(target)
+
+func click_menu(pos: Vector2) -> void:
+	if binding != "":
+		if web: binding = ""
+		return
+	if web and can_practice() and Rect2(334,69,674,237).has_point(pos):
+		practice()
+		return
+	var target: int = menu.hit(pos)
+	if target == -1: return
+	select_item(target)
+	if state=="settings" and focus<2 and pos.x >= 573:
+		settings[label_to_key()] = clampf(snappedf((pos.x-600)/280,0.05),0,1)
+		apply_settings()
+		profile.commit()
+		cue("ui_move")
+	else: accept()
 
 func controls() -> Dictionary:
 	var actions := pulses.duplicate()
 	pulses.clear()
 	actions.move = Vector2(int(held.has("right"))-int(held.has("left")),int(held.has("down"))-int(held.has("up"))).normalized()
+	if held.has("stick") and actions.move.is_zero_approx(): actions.move = held.stick
 	actions.aim = (aiming-sim.player.pos).normalized() if mouse_aim else Vector2.ZERO
-	actions.attack = held.has("attack") or held.get("mouse",false) or actions.has("attack")
+	actions.attack = held.has("attack") or held.get("mouse",false) or held.get("touch_attack",false) or actions.has("attack")
 	return actions
 
 func _physics_process(dt: float) -> void:
+	if web and not web.active: return
 	elapsed += dt
 	flash_time -= dt
 	tick_lesson()
@@ -402,6 +435,7 @@ func _physics_process(dt: float) -> void:
 		step(controls())
 	elif state == "story" and story_end != "archive" and elapsed > story_duration():
 		advance()
+	if web: web.publish()
 	menu.queue_redraw()
 
 func ef_preview(case_id: String) -> bool:

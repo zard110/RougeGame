@@ -127,7 +127,8 @@ func _change(run) -> void:
 		stamp.material.set_shader_parameter("climate",palette)
 
 func _warm(run) -> void:
-	if run.mode!="choice":
+	# The single-threaded Web build loads just the chosen background in _change.
+	if run.mode!="choice" or OS.has_feature("web"):
 		return
 	if not queued.is_empty():
 		_receive(false)

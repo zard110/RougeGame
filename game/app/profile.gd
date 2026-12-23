@@ -6,9 +6,12 @@ const DEFAULTS = {"left":"A", "right":"D", "up":"W", "down":"S",
 	"attack":"J","dart":"K","skill":"L","dash":"Space","potion":"Q","interact":"E"}
 const STYLES = ["裂甲","牵引","回旋"]
 const MAGIC = "FFX1"
+const MAX_SLOT_BYTES = 16777216
 var path: String
 var revision := 0
 var error := ""
+var browser
+var persistent := true
 var data := {
 	"settings":{"keys":DEFAULTS.duplicate(), "music":0.65, "sfx":0.8, "low_fx":false},
 	"runs":0,"wins":0,"best":0,"kills":0,"fastest":0,
@@ -18,11 +21,24 @@ var data := {
 func open(folder: String) -> void:
 	path = ProjectSettings.globalize_path(folder).path_join("journey")
 	var found := false
-	for suffix in [".0", ".1"]:
-		if not FileAccess.file_exists(path + suffix):
-			continue
+	for slot in 2:
+		var record: Dictionary
+		if browser:
+			var encoded = browser.readSlot(slot)
+			if encoded == null:
+				persistent = false
+				continue
+			if encoded.is_empty(): continue
+			# Marshalls logs an engine error for malformed Base64. Treat it
+			# just like a truncated slot so the older record can still load.
+			if encoded.length() % 4 == 0 and encoded.length() <= MAX_SLOT_BYTES * 4 / 3 + 4 \
+					and RegEx.create_from_string(r"^[A-Za-z0-9+/]+={0,2}\z").search(encoded):
+				record = decode_slot(Marshalls.base64_to_raw(encoded))
+		else:
+			var file := path + "." + str(slot)
+			if not FileAccess.file_exists(file): continue
+			record = read_slot(file)
 		found = true
-		var record := read_slot(path + suffix)
 		if record.get("revision",0) > revision:
 			data = record
 			revision = data.revision
@@ -31,15 +47,17 @@ func open(folder: String) -> void:
 
 func read_slot(file: String) -> Dictionary:
 	var f := FileAccess.open(file,FileAccess.READ)
-	if not f or f.get_length() < 12 or f.get_length() > 16777216: return {}
-	if f.get_buffer(4).get_string_from_ascii() != MAGIC: return {}
-	var length := f.get_32()
-	var checksum := f.get_32()
-	if length != f.get_length()-12: return {}
-	var bytes := f.get_buffer(length)
-	if hash(bytes) != checksum: return {}
+	if not f or f.get_length() > MAX_SLOT_BYTES: return {}
+	return decode_slot(f.get_buffer(f.get_length()))
+
+func decode_slot(buffer: PackedByteArray) -> Dictionary:
+	if buffer.size() < 12 or buffer.size() > MAX_SLOT_BYTES: return {}
+	if buffer.slice(0,4).get_string_from_ascii() != MAGIC: return {}
+	if buffer.decode_u32(4) != buffer.size()-12: return {}
+	var bytes := buffer.slice(12)
+	if hash(bytes) != buffer.decode_u32(8): return {}
 	var d = bytes_to_var(bytes)
-	if not d is Dictionary: return {}
+	if not d is Dictionary or not d.get("revision") is int: return {}
 	for field in data:
 		if field == "revision": continue
 		if typeof(d.get(field)) != typeof(data[field]): return {}
@@ -49,17 +67,26 @@ func read_slot(file: String) -> Dictionary:
 	return d
 
 func commit() -> bool:
-	error = "无法写入存档，请检查磁盘空间及权限"
-	if DirAccess.make_dir_recursive_absolute(path.get_base_dir()) != OK: return false
 	data.revision = revision + 1
 	var bytes := var_to_bytes(data)
+	var buffer := MAGIC.to_ascii_buffer()
+	buffer.resize(12)
+	buffer.encode_u32(4,bytes.size())
+	buffer.encode_u32(8,hash(bytes))
+	buffer.append_array(bytes)
+	if browser:
+		# Save synchronously, including during pagehide. Retain the last valid
+		# slot on quota failure, and keep this session playable in memory.
+		persistent = browser.writeSlot(data.revision % 2,Marshalls.raw_to_base64(buffer))
+		error = ""
+		if persistent: revision = data.revision
+		return persistent
+	error = "无法写入存档，请检查磁盘空间及权限"
+	if DirAccess.make_dir_recursive_absolute(path.get_base_dir()) != OK: return false
 	var file := path + "." + str(data.revision % 2)
 	var f := FileAccess.open(file,FileAccess.WRITE)
 	if not f: return false
-	f.store_buffer(MAGIC.to_ascii_buffer())
-	f.store_32(bytes.size())
-	f.store_32(hash(bytes))
-	f.store_buffer(bytes)
+	f.store_buffer(buffer)
 	f.flush()
 	if f.get_error() != OK: return false
 	f.close()

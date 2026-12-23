@@ -19,6 +19,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
+[input_devices]
+
+pointing/emulate_mouse_from_touch.web=false
+
 [physics]
 
 common/physics_ticks_per_second=60

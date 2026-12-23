@@ -29,10 +29,16 @@ func _ready() -> void:
 	silent_headless = (DisplayServer.get_name()=="headless"
 		and AudioServer.get_driver_name()=="Dummy"
 		and Engine.get_write_movie_path().is_empty())
+	# Keep the long scores compressed on Web. Short effects use Web Audio
+	# samples so mixing latency doesn't depend on the game's frame rate.
+	if OS.has_feature("web"):
+		music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		previous.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(music)
 	add_child(previous)
 	for i in 6:
 		var voice := AudioStreamPlayer.new()
+		if OS.has_feature("web"): voice.playback_type = AudioServer.PLAYBACK_TYPE_SAMPLE
 		add_child(voice)
 		voices.append(voice)
 	var samples := SFX.duplicate()
@@ -139,5 +145,5 @@ func stop_all() -> void:
 func _exit_tree() -> void:
 	stop_all()
 	streams.clear()
-	if not silent_headless:
+	if not silent_headless and not OS.has_feature("web"):
 		OS.delay_msec(75)
