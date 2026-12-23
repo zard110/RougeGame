@@ -27,3 +27,7 @@ common/physics_ticks_per_second=60
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.05, 0.11, 0.13, 1)
+
+[internationalization]
+
+locale/include_text_server_data=true
