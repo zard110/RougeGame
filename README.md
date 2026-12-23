@@ -1,4 +1,4 @@
-# 缚风行 1.1
+# 缚风行 1.2
 
 大漠停风第三年，镖师循着一根逆风而动的红绳，闯过鸣沙古道、千轮机坊和逆风天台。每章穿过入口和两处分岔，击败守关首领。三章共 18 间，单局走过 12 间，六次二选一组成 64 条路线。
 
@@ -21,6 +21,8 @@
 首局用裂甲。打过铁甲驮将后结算解锁牵引，抵达第八间或完成三次结算解锁回旋。主动放弃一局不会增加结算次数。战败或通关会清除当局强化，保留战绩、流派、故事与设置。
 
 正常关闭窗口或暂停后选“保存并返回标题”即可续玩。游戏在换房、开放选路和暂停时也会写入记录。结算用时含战斗与选路，不计对白与暂停。Windows 存档在 `%APPDATA%\FufengXing`。退出后一起备份 `journey.0` 和 `journey.1`。两个文件交替写入，读取时优先使用最近的有效记录。
+
+1.2 沿用 1.1 的存档与设置。三章和首领战各有配乐，同一章节的普通房间连续播放。切换曲目时交叉淡入淡出。可以在设置中分别调节音乐与音效。音频重制步骤见 [原画与音频](tools/art/README.md)。
 
 ## 从源码运行
 
@@ -51,13 +53,15 @@ $G = (Get-Command Godot_v4.8-stable_win64_console.exe).Source
 
 ```powershell
 & $G --headless --path game --script res://tests/app_suite.gd
+& $G --headless --path game --script res://tests/choice.gd
 & $G --headless --path game --script res://tests/journey.gd
 & $G --headless --path game --script res://tests/sim_edges.gd
 & $G --headless --path game --script res://tests/sim_campaign.gd -- --seed=42 --route=all --driver=full
 ```
 
 - `APP_OK` 覆盖菜单返回与翻页、改键、序章互动、暂停、断点续玩、存档损坏回退和结算去重。
-- `JOURNEY_OK` 从标题选择裂甲，每一间保存再继续。自动玩家通关后重试牵引、战败重试回旋、回看结局并续玩。
+- `CHOICE_OK` 检查清场后在红旗旁停留、斜行改直行、主动转身与领取奖励，并验证录像按设定帧数停留。
+- `JOURNEY_OK` 从标题选择裂甲，每一间检查配乐、保存再继续。自动玩家通关后重试牵引、战败重试回旋、回看结局并续玩。
 - `sim_campaign.gd` 支持六位路线或 `all`，上路为 0，下路为 1。策略可选 `basic`、`dodge`、`full` 或 `all`，可用 `--trace=1` 记录逐帧输入。
 
 ## 实机画面、录像与运行帧率
@@ -80,7 +84,7 @@ New-Item -ItemType Directory -Path $film | Out-Null
 
 ## Windows 导出和成品回归
 
-在 Godot 标准位置安装 4.8 匹配的导出模板，使用空的输出目录。发布预设为 Windows Desktop、x86-64 Release、外置 PCK，文件与产品版本为 1.1.0.0，包含 ICU 数据并排除 `tests/`。构建脚本附带游戏说明、引擎第三方版权和两份字体许可。
+在 Godot 标准位置安装 4.8 匹配的导出模板，使用空的输出目录。发布预设为 Windows Desktop、x86-64 Release、外置 PCK，文件与产品版本为 1.2.0.0，包含 ICU 数据并排除 `tests/`。构建脚本附带游戏说明、引擎第三方版权和两份字体许可。
 
 ```powershell
 $dest = Join-Path $PWD "dist/win-$(Get-Date -Format yyyyMMdd-HHmmss)"

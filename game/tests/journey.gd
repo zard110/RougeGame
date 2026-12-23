@@ -70,6 +70,8 @@ func run() -> void:
 		if app.state=="result": break
 		if not check(app.state=="play","unexpected interruption"): return
 		if app.sim.room>room_ids.size():
+			var track:String = "duel" if app.sim.is_boss() else ["road_theme","mill_theme","sky_theme"][app.sim.chapter-1]
+			if not check(app.sound.current==track,"room music"): return
 			room_ids.append(app.sim.room_id)
 			print("ROOM ",app.sim.room," ",app.sim.title," at ",app.sim.tick," hp=",app.sim.player.hp)
 			var exact = app.sim.snapshot()
@@ -78,6 +80,7 @@ func run() -> void:
 			if not check(app.run_id==first_id and app.state=="play" and app.sim.snapshot()==exact,"suspended run"): return
 		app.step(bot.input(app.sim,"000000","full"),false)
 	if not check(app.state=="result" and app.sim.mode=="win" and room_ids.size()==12,"victory"): return
+	if not check(app.sound.current=="theme","victory music"): return
 	var d = app.profile.data
 	print("VICTORY ",JSON.stringify(app.sim.stats)," rooms=",room_ids," stories=",d.stories.size())
 	if not check(d.runs==1 and d.wins==1 and d.active.is_empty() and d.styles.size()==3,"settlement"): return

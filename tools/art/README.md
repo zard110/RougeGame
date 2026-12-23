@@ -11,7 +11,19 @@
 - [菜单、道具与战斗界面](overlay.md) 说明金笺底纹、道具抠图、分辨率适配和实机取帧。界面资源在 `game/art/overlay/`，重制工具以 `overlay_` 开头。
 - Ma Shan Zheng 与 Noto Sans SC 字体的授权文件分别为 `game/fonts/MaShanZheng-OFL.txt` 和 `game/fonts/OFL.txt`。
 
-## 音频重生成
+## 1.2 音频重生成
+
+发行包和源码包含已混音的成品，正常运行无需重新生成。重制需要 Python、NumPy 与支持 `libvorbis` 的 FFmpeg。将原片包解到仓库目录，确认 `work/atelier3/raw/` 内有 `overture.mp3`、`theme.mp3`、`mill_theme.mp3`、`sky_theme.mp3` 与 `mix.py` 中 `CUTS` 列出的 WAV。可先生成到独立目录试听。
+
+```powershell
+py -3 tools/art/mix.py --dest work/audio-preview
+```
+
+`mix.py` 按秒选段，用前一小段录音交叉连接循环点，再用平滑增益平衡各段响度。标题和胜利使用序曲，古道选用鼓点进入后的主题段，机坊和天台用各自的旋律。首领战在另一段机坊琵琶上叠加原鼓型，生成 `duel.ogg`。击中保留三种力度，收镖有三段不同的回弹声。音效从干声剪出，混入短铜铃泛音与低频重音。
+
+省略 `--dest` 会将这 5 首配乐和 20 个动作、交互音效文件写入 `game/audio/`。若要从头重建全部声音，先执行下面的旧谱合成，再运行 `py -3 tools/art/mix.py`，最后用 Godot 重新导入。游戏中的清场、阶段变化、胜负仍使用原谱短句。
+
+## 1.1 原合成谱
 
 `score.py` 用 NumPy 按曲谱合成拨弦、笛、鼓、铃和动作声，无外部采样。实测环境为 Python 3.12.2、NumPy 2.5.5、FFmpeg 8.1.1，需能从 PATH 调用支持 `libvorbis` 的 `ffmpeg`。道具图集处理和下方 HUD 核查还需要 Pillow。
 
@@ -24,7 +36,7 @@ $godot = (Resolve-Path ../../Gogot/Godot_v4.8-stable_win64_console.exe).Path
 & $godot --headless --path game --import
 ```
 
-`game/audio/sound.gd` 在运行时开启循环，同曲切房时延续播放，最多同时播放五个音效。可用 `ffmpeg -i game/audio/battle.ogg -af ebur128=peak=true -f null -` 检查末尾的真峰值。当前三曲实测均为 −3.8 dBFS。
+1.2 的 `game/audio/sound.gd` 在运行时开启循环，同曲切房时延续播放。两首曲目的过渡用时 0.72 秒。六个音效声部中保留一个用于命中，同一物理帧内的同类事件只播放一次。可用 `ffmpeg -i game/audio/road_theme.ogg -af ebur128=peak=true -f null -` 检查真峰值。
 
 ## 药品 HUD 核查
 

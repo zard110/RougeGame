@@ -244,19 +244,8 @@ func flag(c,g:Dictionary) -> void:
 func tool(c,trap:Dictionary,tint:Color) -> void:
 	var live:bool = trap.active
 	var q:Vector2 = trap.pos + c.offset
-	c.draw_set_transform(q+Vector2(0,6),0,Vector2(1,.35))
-	c.draw_circle(Vector2.ZERO,39,Color("2c1b1170"),true,-1,true)
-	c.draw_set_transform(Vector2.ZERO)
 	if trap.kind=="saw":
-		if live:
-			c.draw_circle(q,31,Color("8a2a20e6"),true,-1,true)
-			c.draw_arc(q,32,0,TAU,42,Color("ffa37d"),1.5,true)
-		c.draw_set_transform(q,c.time*4 if live else 0)
-		picture(c,2,Vector2.ZERO,Vector2(65,65),tint)
-		if live and not c.low:
-			for i in 3:
-				c.draw_arc(Vector2.ZERO,34,i*TAU/3,i*TAU/3+.74,13,Color("fff3ce"),2,true)
-		c.draw_set_transform(Vector2.ZERO)
+		c.details.saw(c,trap,q,icon(2),tint)
 	else:
 		c.draw_set_transform(q,0,Vector2(1,.35))
 		for radius in [48,42,36]:

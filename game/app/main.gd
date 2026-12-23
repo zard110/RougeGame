@@ -119,7 +119,7 @@ func begin(style: String, seed_value: int, resume := false) -> void:
 	load_room(profile.data.active.get("page",-1) if resume else 0)
 
 func load_room(index: int) -> void:
-	music("boss" if sim.is_boss() else "battle")
+	music("boss" if sim.is_boss() else ["battle","mill","sky"][sim.chapter-1])
 	battle.present(sim,settings)
 	var script_lines: Array = sim.story()
 	profile.remember(sim.title,script_lines)
@@ -178,6 +178,7 @@ func step(actions: Dictionary, present := true) -> void:
 	if present:
 		for ev in sim.events: cue(ev.type)
 	if sim.mode in ["win","loss"]:
+		music("title")
 		battle.present(sim,settings)
 		var ending: Array = sim.ending() if sim.mode == "win" else []
 		profile.remember(END_TITLE,ending)
@@ -203,7 +204,6 @@ func change(next: String, cursor := 0) -> void:
 		sim = null
 		music("title")
 	if next == "pause": save_run()
-	if next == "result": music("title")
 	state = next
 	elapsed = 0
 	flash_time = 0

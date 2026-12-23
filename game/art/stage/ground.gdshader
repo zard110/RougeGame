@@ -15,14 +15,20 @@ uniform vec2 grade;
 uniform vec4 window;
 uniform float bounce;
 uniform float recover_left;
+uniform int chapter;
+uniform vec2 front;
+uniform bool quiet;
 uniform sampler2D vapour : repeat_enable, filter_linear;
 
 void fragment() {
 	vec2 p = UV - impact;
 	// The whole plate stays continuous across the lip of the path.
-	float depth = smoothstep(0.1, 1.0, p.y);
+	float depth = smoothstep(.22, .98, p.y);
 	vec2 eye = (p - 0.5) * vec2(0.968, 0.977) + 0.5;
-	eye += glance * mix(0.38, 1.0, depth);
+	// The distant ridgeline moves behind a fixed combat plane. Only the
+	// near lip follows the foreground, which has its own larger baseline.
+	float horizon = 1.-smoothstep(.08,.37,p.y);
+	eye += glance*(.98*horizon+.09)+front*depth*depth;
 	float lift = mix(grade.x,grade.y,pow(abs(eye.x-.5)*2.,1.74));
 	float delta = eye.y-.25;
 	float ground = (delta+sqrt(delta*delta+.012))*.5;
@@ -44,9 +50,9 @@ void fragment() {
 	vec3 c = (base - vec3(lum)) * .91 + vec3(lum);
 	float foreground = smoothstep(.58,1.,eye.y);
 	float t = phase*drift;
-	vec2 dust_uv = eye*vec2(.83,2.7) - vec2(t*.012,t*.002);
+	vec2 dust_uv = p*vec2(.88,3.12) - vec2(t*.019,t*.003);
 	float veil = texture(vapour,dust_uv).r;
-	float distant = exp(-pow(abs(p.y-.32)*10.,2.));
+	float distant = exp(-pow(abs(p.y-.287)*10.,2.));
 	float pool = texture(vapour,eye * vec2(.8,.46) - vec2(t*.003,0)).r;
 	// Broad soft pools keep the floor continuous with the key light.
 	float shelter = clamp((.2+.78*rim+.35*foreground+pool*.27-light*.45)*fg,0.,.92);
@@ -55,11 +61,31 @@ void fragment() {
 	c *= mix(vec3(1.),shade,shelter);
 	c += glow * light * amplify * (.6+pool*.5) * (1.-c);
 	c = mix(c,glow,smoke * (distant+.16*depth) * smoothstep(.26,.81,veil));
+	if (!quiet) {
+		// Ascending steam in the mill, dust at the gate, cloud on the ridge.
+		vec2 drift_uv = p*vec2(1.45,2.11)-vec2(t*.034,-phase*.014);
+		if(chapter==1) drift_uv = p*vec2(2.34,1.03)+vec2(-phase*.009,phase*.047);
+		float curl = texture(vapour,drift_uv+veil*.047).r;
+		float mist = smoothstep(.28,.91,curl*.73+veil*.43);
+		vec3 scatter = mix(vec3(.69,.72,.75),glow,chapter==2 ? .37 : .83);
+		c = mix(c,scatter,distant*mist*(chapter==2 ? .36 : .24));
+		// Oblique window light: softer moving penumbra, sharp reflected side.
+		float slope = (lamp.x-.5)*1.53;
+		float u = p.x-lamp.x+(p.y-lamp.y)*slope;
+		float v = u/(.75+p.y*.64);
+		float bars = texture(vapour,vec2(v*.96+sin(t*.46)*.012,.24+t*.006)).r;
+		float shaft = smoothstep(.49,.79,bars)*exp(-4.4*abs(u));
+		float shaft_air = shaft*mix(1.0,.21,depth)*(.72+.28*curl);
+		float shaft_floor = shaft*floor_mask*pow(max(lum,.0),1.63);
+		c += glow*(1.-c)*(shaft_air*.18+shaft_floor*.34);
+		c *= 1.-.13*floor_mask*(1.-smoothstep(.23,.61,bars));
+	}
 	c *= 1.-rim*.16*correction;
 	// Diffuse skylight raises the floor's darkest seams without flattening
 	// the silhouette of the skyline, which remains at the plate's contrast.
 	vec3 reflected = mix(vec3(.41,.42,.47),glow*.72,.41);
 	float dusk = (1.-smoothstep(.16,.77,lum))*.15;
-	c = mix(c,reflected,(.255+dusk)*bounce*floor_mask);
+	c = mix(c,reflected,(.223+dusk)*bounce*floor_mask);
+	c *= 1.-floor_mask*.068*smoothstep(.44,.96,lum);
 	COLOR=vec4(c,1.);
 }

@@ -1,7 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// shape 0 stamp, 1 charge, 2 flying darts, 3 directional wind.
+// Evaluate the attack in floor pixels. A volley is a discrete set of
+// projectiles, so the open lanes between them are safe, even at full draw.
 uniform int shape;
 uniform vec2 box;
 uniform vec2 origin;
@@ -14,83 +15,148 @@ uniform float count;
 uniform float progress;
 uniform float clock;
 uniform sampler2D grain : repeat_enable, filter_linear;
+uniform sampler2D plate : filter_linear;
+uniform vec4 window;
+uniform vec2 grade;
+uniform bool calm;
+uniform int climate;
 
-float stripe(float d,float width) {
-	return 1.0-smoothstep(width*.32,width,abs(d));
+float falloff(float x, float w) {
+	float u = x / w;
+	return 1.0 / (1.0 + u*u);
+}
+
+float grit(vec2 p) {
+	return texture(grain,p).r-.50;
+}
+
+vec2 floor_uv(vec2 p) {
+	vec2 eye = (p - .5) * vec2(.968,.977) + .5;
+	float lift = mix(grade.x,grade.y,pow(abs(eye.x-.5)*2.,1.74));
+	float off = eye.y-.25;
+	eye.y += lift*(eye.y-(off+sqrt(off*off+.012))/.75*.5)*4.;
+	return window.xy+eye*window.zw;
+}
+
+// Cross-currents carry long, thin shreds of cloud. The shearing eddies
+// turn up at the leeward bank; no persistent ring or arrow stamp.
+vec4 gust(vec2 m, float edge, float t, float lump) {
+	float velocity = 128.;
+	float x = m.x-t*velocity;
+	float whirl = 16.*sin(.017*m.x-.93*t+m.y*.019);
+	float roll = grit(vec2((m.x-t*56.)/1460.,m.y/780.));
+	float y = m.y+whirl+roll*19.-.00064*m.x*m.x;
+	float sheet = grit(vec2(x/1720.,y/156.));
+	float fray = grit(vec2(x/1570.,(y+sheet*6.)/53.));
+	float jet = grit(vec2(x/1820.,(y+sheet*4.)/46.));
+	float thread = smoothstep(.087,.31,jet+fray*.50+sheet*.26);
+	float fog = smoothstep(-.06,.32,sheet+fray*.19);
+	float rake = smoothstep(-.01,.25,roll+sheet*.43);
+	float veil = falloff(edge-19.+lump*24.,26.)*rake;
+	float opacity = (.23*thread+.13*fog+.31*veil)*smoothstep(-2.,28.,edge);
+	float bank = falloff(edge-5.+lump*13.,6.);
+	opacity += bank*rake*.26;
+	vec3 color = mix(vec3(.31,.66,.71),vec3(.95,1.,.94),clamp(thread+fog*.39+veil*.67,0.,1.));
+	return vec4(color,opacity);
 }
 
 void fragment() {
+	vec2 world = origin+UV*box;
 	vec2 v = UV*box-pivot;
 	vec2 m = vec2(dot(v,axis),dot(v,vec2(-axis.y,axis.x)));
-	float dist = length(m);
-	float a = atan(m.y,m.x+0.00001);
-	float noise = texture(grain,v/vec2(93.,80.)).r-.5;
-	float scratch = texture(grain,m/vec2(150.,13.)).r-.5;
-	float edge = reach-dist;
+	float d = length(m);
+	float edge = reach-d;
+	float lump = grit(world/vec2(428.,210.)+clock*.026);
 	if(shape==3) {
-		// Long pale gusts with a taper and a hooked leading edge. Motion
-		// follows the gameplay force with no change to the disc's extent.
-		float across=m.y+7.*sin(m.x*.021+clock*1.8);
-		float lane=floor(across/72.+.5);
-		float x=fract(m.x/302.-clock*.35+sin(lane*3.72)*.48);
-		float local=across-lane*72.;
-		float y=local-10.*sin(x*6.28318);
-		float tip=1.-smoothstep(.82,.86,x);
-		float trail=smoothstep(.07,.76,x)*tip;
-		float line=stripe(y+scratch*3.,1.+x*5.)*trail;
-		float cut=stripe(y-5.-noise*2.,1.+x*1.2)*trail;
-		vec2 curl=vec2((x-.787)*302.,local+19.);
-		float theta=atan(curl.y,curl.x+.0001);
-		float whorl=stripe(length(curl)-(8.+theta*1.72),1.05+smoothstep(-3.,.65,theta)*1.28);
-		float hook=stripe((x-.855)*156.+abs(y)*.69,3.)*(1.-smoothstep(4.,12.,abs(y)))*.81;
-		float rim=stripe(edge-1.+noise*1.7,2.4);
-		float brush = .5+.5*sin(a*4.+clock*1.4);
-		float roll = stripe(edge-9.+noise*8.,4.)*smoothstep(.15,1.,brush);
-		float streak=max(max(line,hook),max(cut*.87,whorl*.69))*smoothstep(5.,49.,edge);
-		float shade = smoothstep(-1.,19.,edge)*(.14+scratch*.17);
-		vec3 cold = mix(vec3(.11,.37,.42),vec3(.78,1.,.93),max(streak*1.8,rim));
-		COLOR = vec4(cold,clamp(shade+streak*.74+rim*(.27+brush*.44)+roll*.55,0.,.96));
+		COLOR = gust(m,edge,clock,lump);
 	} else {
-		float filigree = a*4.-clock;
-		float ray = 0.;
-		if(shape==1){
-			edge=reach-distance(m,vec2(clamp(m.x,0.,span),0.));
-			float x=clamp(m.x/max(span,1.),0.,1.);
-			filigree = x*9.+clock;
-			float f=abs(m.y)/max(reach,1.);
-			ray = stripe(m.x-progress*span+abs(m.y)*.85,3.6)*(1.-smoothstep(.2,.67,f));
-			ray += stripe(m.y-3.*scratch,2.6)*(1.-smoothstep(progress-.1,progress+.06,x));
-		} else if(shape==2){
-			float wedge = (sweep-abs(a))*dist;
-			edge=min(edge,wedge);
-			float j=(a+sweep)/max(2.*sweep,.01)*(count-1.);
-			float deviation=abs(fract(j+.5)-.5)*2.*sweep*dist/max(1.,count-1.);
-			float extent = 1.-smoothstep(progress*reach-5.,progress*reach+45.,dist);
-			ray = stripe(deviation,1.88)*(0.45+.51*extent);
+		bool volley = shape==2;
+		bool round_cut = shape==0;
+		float travel = m.x;
+		float end = span;
+		float across = m.y;
+		float seed = 0.;
+		if(volley) {
+			float step_radians = 2.*sweep/max(1.,count-1.);
+			float a = atan(m.y,m.x+.0001);
+			float slot = clamp(floor((a+sweep)/max(.001,step_radians)+.5),0.,count-1.);
+			float cut = slot*step_radians-sweep;
+			vec2 dir = vec2(cos(cut),sin(cut));
+			travel = dot(m,dir);
+			across = dot(m,vec2(-dir.y,dir.x));
+			end = reach;
+			seed = slot*13.3;
+			edge = 10.-abs(across);
+		} else if(round_cut) {
+			travel = d;
+			end = reach;
+			across = atan(m.y,m.x+.0001)*reach;
 		} else {
-			ray=stripe((1.-progress)*reach-edge+noise*4.,3.8)*(.42+.23*sin(a*3.+clock));
-			float motif = fract((a/6.283185+.5)*8.+.5)-.5;
-			ray += stripe(edge-9.+abs(motif)*58.,2.6)*(1.-smoothstep(.09,.19,abs(motif)));
+			edge = reach-distance(m,vec2(clamp(m.x,0.,span),0.));
 		}
-		float pulse = smoothstep(.68,1.,progress);
-		float inside = smoothstep(-.6,1.,edge);
-		float scallop=.5+.5*cos(filigree+noise);
-		float nib = stripe(edge-1.+noise*.75,2.5);
-		float inner = stripe(edge-6.-scallop*2.+noise*4.,1.5+scallop*2.);
-		float burn = exp(-abs(edge)*.070);
-		float ink = stripe(edge+1.,4.2);
-		float feather = clamp(.56*burn+noise*.27+scratch*.2,0.,1.);
-		float gold = clamp(max(ray*inside,inner*.66)+nib*(.52+pulse*.45)+feather*.24,0.,1.);
-		vec3 vermilion = mix(vec3(.57,.026,.013),vec3(1.,.18,.015),clamp(pulse+feather,0.,1.));
-		vec3 pigment = mix(vermilion,vec3(.23,.046,.055),ink*.87);
-		pigment = mix(pigment,vec3(1.,.81+.13*pulse,.48),gold);
-		float glaze = shape==2 ? mix(.85,.68,progress) : 1.;
-		float opacity = inside*(.22+progress*.14+pulse*.16+feather*.54)*glaze+gold*.76+ink*.68+burn*.15;
-		COLOR=vec4(pigment,min(opacity,.98));
+
+		vec2 uv = world/vec2(1280.,720.);
+		vec3 floor_color = texture(plate,floor_uv(uv)).rgb;
+		float albedo = dot(floor_color,vec3(.3,.6,.1));
+		float phase = progress*.69 + progress*progress*.31;
+		float last = smoothstep(.71,.99,progress);
+		float blast = max(end,126.)*(phase-.09);
+		float speed = phase*175.;
+		float x = travel-speed+seed;
+		vec2 terrain = world/vec2(156.,114.);
+		float fissure = grit(terrain);
+		float stones = grit(terrain*3.48);
+		float swell = grit(vec2(x/618.,across/255.));
+		float shred = grit(vec2(x/325.,across/49.));
+		if(round_cut) {
+			swell = grit(world/vec2(376.,191.)-phase*.085);
+			shred = grit(world/vec2(236.,81.)-phase*.13);
+		}
+		float perspective = mix(.72,1.17,smoothstep(188.,644.,world.y));
+		float bank = edge/perspective+lump*20.+fissure*10.+stones*4.;
+		float burst = falloff(travel-blast+lump*33.,max(end*.153,45.));
+		float hotter = .44+.17*phase+.40*burst+.16*last;
+		float coals;
+		float pressure;
+		float smoke;
+		float limit;
+		float cavity;
+		if(volley) {
+			float w = across + swell*21.+shred*7.+stones*2.;
+			float vein = falloff(w,1.3+2.4*burst);
+			float bed = falloff(w+fissure*10.,5.9+4.*burst);
+			float strip = smoothstep(-.14,.21,swell+shred*.46+fissure*.36);
+			coals = vein*(.28+.78*strip)+bed*strip*.45;
+			pressure = bed*(.51+.35*strip);
+			smoke = falloff(w+12.*lump,18.)*(.49+shred+swell);
+			cavity = falloff(w+2.,12.)*(.72-.43*strip);
+			limit = smoothstep(6.,73.,travel)*(1.-smoothstep(end-53.,end+6.,travel));
+		} else {
+			// Compressed soil darkens just outside the pressure ridge.
+			// Narrow jets of flame break from cracks in its brighter face.
+			float earth = smoothstep(-.15,.23,swell+shred*.43+fissure*.62);
+			float rip = falloff(bank-4.+shred*9.,2.1+1.3*burst);
+			float ridge = falloff(bank-5.,10.+burst*6.);
+			float crack = falloff(fissure+stones*.22+swell*.42,.024);
+			float interior = smoothstep(-2.,12.,edge);
+			float depth = round_cut ? smoothstep(.14,.91,travel/end) : .91;
+			coals = (rip+ridge*.35)*(.17+earth)+crack*interior*depth*(.16+earth*.48);
+			pressure = ridge*(.45+.53*earth)+interior*depth*earth*(.24+.32*burst);
+			smoke = falloff(bank-12.,23.)*(.52+shred+swell)+interior*depth*.32;
+			cavity = falloff(bank+3.,13.)*(.71-earth*.44)+interior*.24;
+			limit = smoothstep(-23.,-4.,edge);
+		}
+		float ash = calm ? 0. : smoothstep(.25,.38,stones+fissure*.44+shred*.31);
+		float blaze = (coals+pressure*ash)*hotter;
+		vec3 soot = mix(vec3(.23,.046,.027),floor_color*.26,.36);
+		vec3 ember = climate==0 ? vec3(.72,.19,.078) : vec3(.76,.19,.085);
+		vec3 warm = mix(soot,ember,smoothstep(.17,.76,pressure*hotter+blaze*.42+smoke*.31));
+		vec3 flame = mix(warm,vec3(.99,.59+.13*last,.31),smoothstep(.46,1.31,blaze));
+		flame += min(.08,ash*blaze*.19);
+		float weight = pressure*.63+smoke*.23+cavity*(.34+albedo*.59)+blaze*.53;
+		float alpha = min(.86,weight*(.61+phase*.13))*limit;
+		COLOR = vec4(flame,alpha*(round_cut ? .86 : 1.));
 	}
-	// The top border is never walkable. Keep lettering clear when a
-	// distant fan continues past the rail and beneath the title.
-	vec2 canvas = origin + UV*box;
-	float title = max(smoothstep(922.,991.,canvas.x),1.-smoothstep(284.,341.,canvas.x));
-	COLOR.a *= 1.-title*(1.-smoothstep(52.,99.,canvas.y))*.88;
+	// Do not paint a path up the scenery or through the HUD.
+	COLOR.a *= smoothstep(172.,239.,world.y)*(1.-smoothstep(643.,689.,world.y));
 }

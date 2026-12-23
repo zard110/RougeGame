@@ -125,11 +125,13 @@ func actions() -> Dictionary:
 	if target=="loss" and app.sim.room>=room: return {}
 	if driver=="idle": return {}
 	var result := bot.input(app.sim,route,driver)
-	if ready and result.get("interact",false):
+	# The bot requests E on even ticks. Once stopped, stay put on odd ticks too.
+	if ready and choice_frames>0 and (held_frames>0 or result.get("interact",false)):
 		if held_frames < choice_frames:
 			held_frames += 1
 			return {}
 		held_frames = 0
+		return {"interact":true}
 	return result
 
 func record(a: Dictionary) -> void:

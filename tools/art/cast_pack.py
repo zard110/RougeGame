@@ -6,12 +6,7 @@ from PIL import Image
 from PIL import ImageFilter
 import subprocess
 
-parser=argparse.ArgumentParser()
-parser.add_argument("roles",nargs="+")
-parser.add_argument("--publish",action="store_true")
-args=parser.parse_args()
-target=OUT if args.publish else LAB/"game/art/cast"
-target.mkdir(parents=True,exist_ok=True)
+target=LAB/"game/art/cast"
 
 class Atlas:
     def __init__(self,role):
@@ -32,8 +27,8 @@ class Atlas:
         im=Image.fromarray(frame).convert("RGBa").resize(size,Image.Resampling.LANCZOS).convert("RGBA")
         # Preserve the costume palette across differently exposed video frames.
         rgb=np.array(im.convert("RGB").filter(ImageFilter.UnsharpMask(radius=1.4,percent=61,threshold=4)),dtype=float)
-        gamma=.88 if self.role=="hero" else .94
-        if name.startswith(("run","rest","cut","wing")):
+        gamma=.88 if self.role in ("hero","motion") else .94
+        if self.role=="motion" or name.startswith(("run","rest","cut","wing")):
             gamma-=.03
             # Restore midtone separation after H.264 has softened the ink.
             rgb=np.clip(rgb+(rgb-cv2.GaussianBlur(rgb,(11,11),2.2))*.56,0,255)
@@ -65,7 +60,7 @@ class Atlas:
         row=0
         right=0
         for name,(im,anchor) in self.frames.items():
-            if x+im.width+8>2048:
+            if x+im.width+8>(3072 if self.role=="motion" else 2048):
                 x=8
                 y+=row+12
                 row=0
@@ -156,6 +151,16 @@ def foe(kind):
         ],.487)
     atlas.write()
 
-for role in args.roles:
-    if role=="hero": hero()
-    else: foe(role)
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("roles",nargs="+")
+    parser.add_argument("--publish",action="store_true")
+    parser.add_argument("--current",action="store_true",help="Use 1.2 preview folder and frame cache")
+    args=parser.parse_args()
+    if args.current:
+        LAB=LAB.parent/"cast3"
+    target=OUT if args.publish else LAB/"game/art/cast"
+    target.mkdir(parents=True,exist_ok=True)
+    for role in args.roles:
+        if role=="hero": hero()
+        else: foe(role)
