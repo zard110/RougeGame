@@ -46,7 +46,9 @@ func _command(args: Array) -> void:
 			app.held.stick = stick if stick.length() > 0.1 else Vector2.ZERO
 		"attack","dart","skill","dash","potion","interact":
 			if app.state != "play" or not active: return
-			if action == "attack": app.held.touch_attack = pressed
+			if action == "attack":
+				if pressed: app.held.touch_attack = true
+				else: app.held.erase("touch_attack")
 			if not pressed: return
 			app.mouse_aim = false
 			app.pulses[action] = true
@@ -56,16 +58,24 @@ func publish() -> void:
 	var mode: String = app.sim.mode if app.sim else ""
 	var state := [app.state,mode,app.can_practice(),muted,app.profile.persistent,app.touch_ui]
 	var hud := ""
-	if app.touch_ui and app.state == "play" and mode == "combat":
+	var lesson = app.training if app.state == "play" else null
+	if lesson:
+		state.append_array([lesson.lesson_index,lesson.phase,lesson.complete,lesson.prompt.goal,lesson.prompt.effect])
+	if lesson or (app.touch_ui and app.state == "play" and mode == "combat"):
 		var tick: int = app.sim.tick
 		if state == last_state and tick >= hud_tick and tick < hud_tick+6: return
 		hud_tick = tick
 		var p: Dictionary = app.sim.player
-		hud = JSON.stringify({
+		var values := {
 			"dart":ceilf(p.dart_cd/6.0)*.1, "skill":ceilf(p.skill_cd/6.0)*.1,
 			"dash":ceilf(p.dash_cd/6.0)*.1, "potion":ceilf(p.flask_cd/6.0)*.1,
 			"flasks":p.flasks, "thrown":not app.sim.dart.is_empty()
-		})
+		}
+		if lesson:
+			values.merge({"academy":"" if lesson.complete else lesson.prompt.action,
+				"lesson":lesson.lesson_index,"phase":lesson.phase,"complete":lesson.complete,
+				"goal":lesson.prompt.goal,"effect":lesson.prompt.effect})
+		hud = JSON.stringify(values)
 	elif state == last_state:
 		return
 	last_state = state

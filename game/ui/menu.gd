@@ -9,6 +9,8 @@ const RED := Color("#c3412f")
 const FAINT := Color("f3cb8150")
 const NAMES = ["崩山斩","聚沙缚","飞燕环"]
 const SKILLS = ["重斩破开铁甲","将群敌拉到身前","旋身追击四周敌人"]
+const LESSON_ART := [3,6,4,5,7,0]
+const LESSON_TIPS := ["贴近后打出第三斩","闪出红色攻击范围","让红绳穿过敌人","试用三派绝招","受伤后恢复生命","选一面红旗前往"]
 var app
 var body := FontVariation.new()
 var brush := FontVariation.new()
@@ -33,7 +35,9 @@ func rebuild() -> void:
 	for i in n:
 		match app.state:
 			"title": boxes.append(Rect2(96,260+i*53,350,49))
-			"pause": boxes.append(Rect2(193,224+i*66,345,55))
+			"academy": boxes.append(Rect2(136+344*(i%3),199+164*floori(i/3.0),321,145) if i<6 else Rect2(510,539,260,56))
+			"graduated": boxes.append(Rect2(196,258+i*77,339,59))
+			"pause": boxes.append(Rect2(193,214+i*62,345,51) if app.training else Rect2(193,224+i*66,345,55))
 			"styles": boxes.append(Rect2(163+325*i,207,304,287) if i<3 else Rect2(511,541,258,52))
 			"settings": boxes.append(Rect2(321,179+68*i,638,55))
 			"bindings": boxes.append(Rect2(227+421*floori(i/5.0),189+66*(i%5),405,53) if i<10 else Rect2(510,545,260,52))
@@ -98,6 +102,9 @@ func backdrop() -> void:
 		else: draw_rect(Rect2(0,0,1280,720),INK)
 	else:
 		draw_rect(Rect2(0,0,1280,720),Color("03101647") if app.state=="story" else Color("031016bd"))
+		if app.training:
+			draw_texture_rect(WASH,Rect2(0,0,1280,185),false)
+			foot_wash(166)
 
 func title() -> void:
 	if not app.settings.low_fx:
@@ -123,6 +130,9 @@ func title() -> void:
 		txt(app.entries[i],148,mid,34,WHITE if active else GOLD,true)
 		if app.entries[i]=="继续旅程":
 			txt("第 %d 间"%app.profile.data.active.room,329,mid,18,WHITE)
+		elif app.entries[i]=="新手教学":
+			var n := learned()
+			txt("共六课" if n==0 else "已学 %d / 6"%n,316,mid,20,WHITE if active else GOLD)
 	foot_wash(145)
 	if app.touch_ui:
 		txt("点按菜单选择    左手摇杆移动    右手按住连斩，轻点投镖",87,662,23,WHITE)
@@ -162,7 +172,7 @@ func buttons(start := 0) -> void:
 func _draw() -> void:
 	if not app or app.state == "": return
 	if app.state == "play":
-		if app.mouse_aim:
+		if app.mouse_aim and not app.touch_ui:
 			draw_arc(app.aiming,10,0,TAU,24,INK,4,true)
 			draw_arc(app.aiming,10,0,TAU,24,WHITE,2,true)
 			draw_circle(app.aiming,2,RED)
@@ -170,7 +180,11 @@ func _draw() -> void:
 	backdrop()
 	match app.state:
 		"title": title()
-		"pause": pause_sheet()
+		"academy": academy()
+		"graduated": lesson_sheet(true)
+		"pause":
+			if app.training: lesson_sheet(false)
+			else: pause_sheet()
 		"confirm":
 			frame("重新启程",721,290)
 			center_text("这会放弃未完成的旅程，本局不计入战绩。",334,23)
@@ -185,13 +199,77 @@ func _draw() -> void:
 		"guide": guide()
 	if app.touch_ui:
 		if app.state=="settings": center_text("点按音量条调节音量，按键设置仅适用于外接键盘。",679,20,WHITE)
-		if app.state=="pause": center_text("再次投镖即可收镖，红绳穿过敌人时可以破甲。",679,20,WHITE)
+		if app.state=="pause" and not app.training: center_text("再次投镖即可收镖，红绳穿过敌人时可以破甲。",679,20,WHITE)
 	elif app.state not in ["title","story"]:
 		foot_wash(96)
 		center_text("左右调节    回车确认    Esc 返回" if app.state == "settings" else "方向键选择    回车确认    Esc 返回",679,19,WHITE)
 	if app.flash_time>0 or app.profile.error!="":
 		printwork.swash(self,Rect2(150,642,980,77),INK)
 		center_text(app.flash if app.flash_time>0 else app.profile.error,679,21,GOLD)
+
+func learned() -> int:
+	var n := 0
+	for i in 6:
+		if app.profile.lesson_done(i): n += 1
+	return n
+
+func academy() -> void:
+	frame("新手教学",1120)
+	center_text("已学 %d / 6     任意选课，随时重练，不影响旅程进度。"%learned(),171,22,WHITE)
+	for i in 6:
+		var r: Rect2 = boxes[i]
+		var x := r.position.x
+		var y := r.position.y
+		var active: bool = i==app.focus
+		var done: bool = app.profile.lesson_done(i)
+		draw_texture_rect(VELLUM,r,false,Color.WHITE if active else Color("dfb471bb"))
+		draw_texture_rect(INK_PAPER,r.grow(-3 if active else -2),false,Color("efffff") if active else Color("c2d6d4"))
+		if active: stroke(Rect2(x+8,y+8,234,36))
+		txt("第%s课"%"一二三四五六"[i],x+22,y+26,22,WHITE if active else GOLD,true)
+		if done: txt("已学会",x+111,y+26,19,WHITE if active else Color("92ecd3"))
+		printwork.picture(self,LESSON_ART[i],Vector2(x+257,y+67),Vector2(103,99))
+		txt(app.entries[i],x+21,y+70,39,WHITE if active else GOLD,true)
+		txt(LESSON_TIPS[i],x+22,y+115,21,WHITE)
+	buttons(6)
+
+func lesson_sheet(done: bool) -> void:
+	var s = app.training
+	var i: int = s.lesson_index
+	var p: Dictionary = s.prompt
+	frame("本课完成" if done else "练习暂歇",1020)
+	center_text("第%s课   ·   %s      已学 %d / 6"%["一二三四五六"[i],s.TITLES[i],learned()],182,23,WHITE)
+	buttons()
+	var r := Rect2(572,218,512,355)
+	draw_texture_rect(INK_PAPER,r.grow(4),false,Color("10080699"))
+	draw_texture_rect(VELLUM,r,false)
+	var ink := Color("382317")
+	var vermilion := Color("912618")
+	if i==3 and done:
+		txt("三式皆通",599,263,39,vermilion,true,458,true)
+		txt("正式启程时，每局选择一种流派",599,309,22,ink,false,458,true)
+		var tactics := ["重击前方，削去四层甲","拉近周围小敌并眩晕","跟随移动，最多连击五次"]
+		for j in 3:
+			var y := 358+j*54
+			printwork.picture(self,[3,4,6][j],Vector2(635,y),Vector2(46,45))
+			txt(app.Profile.STYLES[j],674,y,28,vermilion,true)
+			txt(tactics[j],757,y,22,ink)
+		printwork.swash(self,Rect2(656,504,344,3),Color("a97f4799"))
+		txt(lesson_control("skill")+"，默认冷却 6 秒",600,532,22,vermilion,false,456,true)
+		return
+	printwork.picture(self,LESSON_ART[i],Vector2(828,321),Vector2(179,155))
+	txt(p.goal,604,427,36,vermilion,true,448,true)
+	txt(p.effect,595,477,23,ink,false,466,true)
+	printwork.swash(self,Rect2(656,504,344,3),Color("a97f4799"))
+	txt(lesson_control(p.action),600,532,22,vermilion,false,456,true)
+
+func lesson_control(action: String) -> String:
+	if app.touch_ui:
+		return {"move":"拖动左摇杆移动","attack":"按住连斩","dash":"点按闪避","dart":"先点投镖，再点收镖",
+			"skill":"点按流派技","potion":"点按饮药","interact":"靠近红旗，点按前往"}[action]
+	var k := printwork.key_labels(app.settings.keys)
+	return {"move":"%s %s %s %s 移动"%[k.up,k.left,k.down,k.right],"attack":"按住 %s 或鼠标左键连斩"%k.attack,
+		"dash":"按 %s 闪避"%k.dash,"dart":"按 %s 或鼠标右键投镖，再按收镖"%k.dart,
+		"skill":"按 %s 施展流派技"%k.skill,"potion":"按 %s 饮药"%k.potion,"interact":"靠近红旗，按 %s 前往"%k.interact}[action]
 
 func styles() -> void:
 	frame("择定流派",1020)

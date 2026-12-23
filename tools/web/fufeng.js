@@ -7,6 +7,7 @@
   const tools = byId('tools');
   const pad = byId('pad');
   const stick = byId('stick');
+  const lesson = byId('lesson');
   const fullscreen = byId('fullscreen');
   const buttons = Object.fromEntries(
     Array.from(pad.querySelectorAll('button'), button => [button.dataset.action, button])
@@ -46,6 +47,20 @@
     }
   }
 
+  function guide(hud) {
+    const active = touch && hud?.academy;
+    for (const control of [stick, ...Object.values(buttons)]) {
+      control.classList.toggle('guided', control.dataset.action === active);
+    }
+    lesson.hidden = !touch || hud?.lesson == null;
+    if (lesson.hidden) return;
+    const input = !active ? '完成' : active === 'move' ? '左摇杆' :
+      (buttons[active].querySelector('span') || buttons[active]).textContent;
+    const message = input + ' · ' + hud.goal;
+    if (lesson.firstElementChild.textContent !== message) lesson.firstElementChild.textContent = message;
+    if (lesson.lastElementChild.textContent !== hud.effect) lesson.lastElementChild.textContent = hud.effect;
+  }
+
   function state(screen, mode, practice, muted, persistent, hud) {
     if (failed) return;
     if (!ready) {
@@ -76,7 +91,9 @@
       byId('saving').textContent = '存档仅本次有效';
       notice('浏览器无法保存进度，刷新或关闭网页后进度会丢失。');
     }
-    if (hud) updateHud(JSON.parse(hud));
+    const data = hud && JSON.parse(hud);
+    if (data) updateHud(data);
+    guide(data);
   }
 
   // Two alternating slots use the same serialized data as the native game.

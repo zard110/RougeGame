@@ -1,4 +1,4 @@
-# 缚风行 1.2
+# 缚风行 1.3.0
 
 大漠停风第三年，镖师循着一根逆风而动的红绳，闯过鸣沙古道、千轮机坊和逆风天台。每章穿过入口和两处分岔，击败守关首领。三章共 18 间，单局走过 12 间，六次二选一组成 64 条路线。
 
@@ -6,19 +6,28 @@
 
 | 版本 | 打开方式 |
 |---|---|
-| Windows 原版 1.2 | 在 Windows x86-64 上完整解压，双击 `FufengXing.exe`，保留同目录的 `FufengXing.pck`。 |
-| 网页版 1.2 本机包 | 在 Windows 上完整解压 `FufengXing-Web-Windows.zip`，保留 `site/` 文件夹，双击 `FufengXing.exe`。默认浏览器会打开 <http://127.0.0.1:18756/>。游玩期间保留启动窗口，结束后关闭它即可。 |
-| 网页版 1.2 静态站 | 将 `FufengXing-Web.zip` 解压到静态服务器，访问对应网址。可部署在子目录。直接双击 `index.html` 无法运行。 |
+| Windows 原版 | 在 Windows x86-64 上完整解压，双击 `FufengXing.exe`，保留同目录的 `FufengXing.pck`。 |
+| 网页版本机包 | 在 Windows 上完整解压 `FufengXing-Web-Windows.zip`，保留 `site/` 文件夹，双击 `FufengXing.exe`。默认浏览器会打开 <http://127.0.0.1:18756/>。游玩期间保留启动窗口，结束后关闭它即可。 |
+| 网页版静态站 | 将 `FufengXing-Web.zip` 解压到静态服务器，访问对应网址。可部署在子目录。直接双击 `index.html` 无法运行。 |
 
 游玩无需安装 Godot。网页版请用支持 WebGL 2、WebAssembly 和 DecompressionStream 的新版浏览器。触屏设备建议横屏，轻触菜单选择，进入战斗后用左侧摇杆和右侧动作键。键鼠玩家用方向键或鼠标选择菜单，回车确认。Esc 跳过剧情、暂停或返回，F11 切换全屏。
 
-| 操作 | 默认输入 |
-|---|---|
-| 移动 | W、A、S、D |
-| 连斩 | 按住 J 或左键 |
-| 投镖与收镖 | K 或右键 |
-| 流派技、闪避、饮药 | L、空格、Q |
-| 确认路线 | 靠近对应的红旗按 E |
+## 新手教学
+
+第一次进入时，按两次回车可开始第一课。想直接玩主线，在标题选“启程”。已有存档时默认选中“继续旅程”，仍可进入“新手教学”自由选课。
+
+| 课程 | 默认操作 | 看看发生了什么 |
+|---|---|---|
+| 移动连斩 | 用 W、A、S、D 走近陪练，按住 J 或鼠标左键 | 连续命中三刀，第三刀伤害最高 |
+| 看招闪避 | 红圈出现后按空格，可用 W、A、S、D 指定方向 | 快速离开落刀范围，起步时短暂无敌 |
+| 收镖破甲 | 用 K 或鼠标右键投镖，红绳穿过陪练时再按一次 | 收镖削去两层护甲，让目标眩晕 |
+| 流派试招 | 按提示分别用 L 试招，回旋时贴近陪练 | 裂甲击碎重甲，牵引拉近敌人，回旋持续攻击 |
+| 饮药回春 | 受伤后按 Q | 消耗一瓶药，恢复 42 点生命 |
+| 择路取宝 | 比较两条路线，走近一面红旗按 E | 领取所选路线的强化 |
+
+每课完成后会记下“已学会”，下次进入选关时优先选中第一门未完成的课。按 Esc 或点网页版暂停键，可重练、换课、查阅招式手册、改键或返回标题。中途离开的课从头练起。教学中的试招、奖励与击败数仅在本课生效，不会改写旅程、战绩、故事或流派解锁记录。
+
+## 正式旅程
 
 键盘攻击自动瞄准，鼠标攻击朝向光标。先把镖钉在远处，再移动到敌人的另一边，等红绳穿过敌人时收镖破甲。用同一招触发锁柱。序章第二段可以按两次投镖键拉响断铃，也可直接继续。暂停后可看当局强化效果和招式手册、改键、调音量和切换低特效。按键设置里，选中动作后按下新键。已有绑定会自动对调，Esc 取消本次改键。
 
@@ -31,7 +40,7 @@
 - Windows 原版存档在 `%APPDATA%\FufengXing`。退出后一起备份 `journey.0` 和 `journey.1`。两个文件交替写入，读取时优先使用最近的有效记录。
 - 网页版在浏览器的 `localStorage` 中交替保存两份记录，与 Windows 原版存档独立。续玩请使用同一浏览器、用户资料和来源（协议、主机名、端口）。本机包默认使用 `127.0.0.1:18756`。清除站点数据或退出无痕会话可能丢失进度。若页面提示“存档仅本次有效”，请在下次开始前允许浏览器保存站点数据。
 
-1.2 沿用 1.1 的存档与设置。三章和首领战各有配乐，同一章节的普通房间连续播放。切换曲目时交叉淡入淡出。可以在设置中分别调节音乐与音效。音频重制步骤见 [原画与音频](tools/art/README.md)。
+1.3.0 沿用 1.1 和 1.2 的存档与设置。三章和首领战各有配乐，同一章节的普通房间连续播放。切换曲目时交叉淡入淡出。可以在设置中分别调节音乐与音效。音频重制步骤见 [原画与音频](tools/art/README.md)。
 
 ## 从源码运行
 
@@ -62,6 +71,8 @@ $G = (Get-Command Godot_v4.8-stable_win64_console.exe).Source
 
 ```powershell
 & $G --headless --path game --script res://tests/app_suite.gd
+& $G --headless --path game --script res://tests/training_app.gd
+& $G --headless --path game --script res://tests/training_sim.gd
 & $G --headless --path game --script res://tests/choice.gd
 & $G --headless --path game --script res://tests/journey.gd
 & $G --headless --path game --script res://tests/sim_edges.gd
@@ -69,6 +80,7 @@ $G = (Get-Command Godot_v4.8-stable_win64_console.exe).Source
 ```
 
 - `APP_OK` 覆盖菜单返回与翻页、改键、序章互动、暂停、断点续玩、存档损坏回退和结算去重。
+- `TRAINING_APP_OK` 检查从标题完成六课、改键、触控、重练、跳过教学和恢复旧版旅程。另用 `training_sim.gd` 检查各课的动作和完成条件。
 - `CHOICE_OK` 检查清场后在红旗旁停留、斜行改直行、主动转身与领取奖励，并验证录像按设定帧数停留。
 - `JOURNEY_OK` 从标题选择裂甲，每一间检查配乐、保存再继续。自动玩家通关后重试牵引、战败重试回旋、回看结局并续玩。
 - `sim_campaign.gd` 支持六位路线或 `all`，上路为 0，下路为 1。策略可选 `basic`、`dodge`、`full` 或 `all`，可用 `--trace=1` 记录逐帧输入。
@@ -87,6 +99,7 @@ New-Item -ItemType Directory -Path $film | Out-Null
 ```
 
 - `--capture` 支持 title、styles、settings、bindings、records、guide、story、combat、choice、boss、pause、archive、continue、confirm、ending、win、loss。剧情用 `--page=1` 查看第二段。`--room` 是单局第几间，`--offset` 是进入该房间后模拟的帧数。目标由真实输入推进至指定状态，无法抵达时报错。每次写出 `replay.jsonl`。
+- `--capture=academy` 查看教学选关。`--capture=training --lesson=3` 查看收镖破甲，课号可选 1 到 6，加 `--pause=1` 可查看教学暂停菜单。
 - `--frames=N` 连续输出 N 帧。录像时使用 `--movie-only=1` 省去逐张 PNG 并在末尾四帧释放音频。`--demo-intro=1` 从标题开始，依次停留 1.5 秒再进入初始流派和第一间。`--lesson=1` 触发序章投收镖。`--choice-sec` 设置抵达出口后等待的秒数，默认 0。
 - `--capture=hud --flasks=0` 为独立构造的界面压力测试，可改为 1 或 5，含低血量、技能冷却、底边站位及双预警。该画面不可作为通关证据。`--low-fx=1` 可关闭部分特效。
 - `--benchmark=600` 预热 30 帧后采集 600 个实际渲染间隔，不保存图片。保持图形渲染，不加 `--fixed-fps`。输出平均帧率、帧时分位数、分辨率、显卡与垂直同步模式。
@@ -107,7 +120,7 @@ Compress-Archive -Path "$out/local/*" -DestinationPath "$out/FufengXing-Web-Wind
 
 ## Windows 导出和成品回归
 
-在 Godot 标准位置安装 4.8 匹配的导出模板，使用空的输出目录。发布预设为 Windows Desktop、x86-64 Release、外置 PCK，文件与产品版本为 1.2.0.0，包含 ICU 数据并排除 `tests/`。构建脚本附带游戏说明、引擎第三方版权和两份字体许可。
+在 Godot 标准位置安装 4.8 匹配的导出模板，使用空的输出目录。发布预设为 Windows Desktop、x86-64 Release、外置 PCK，文件与产品版本为 1.3.0.0，包含 ICU 数据并排除 `tests/`。构建脚本附带游戏说明、引擎第三方版权和两份字体许可。
 
 ```powershell
 $dest = Join-Path $PWD "dist/win-$(Get-Date -Format yyyyMMdd-HHmmss)"

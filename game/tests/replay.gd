@@ -75,6 +75,16 @@ func start() -> void:
 		return
 	match "title" if demo else target:
 		"title","styles","settings","bindings","records","guide": app.change("title" if demo else target)
+		"academy": app.change("academy")
+		"training":
+			var lesson := int(options.get("lesson",1))-1
+			if lesson<0 or lesson>=app.Training.TITLES.size():
+				fail("invalid lesson")
+				return
+			app.start_lesson(lesson)
+			for i in offset: app.step({},false)
+			app.battle.present(app.sim,app.settings)
+			if options.get("pause","0")=="1": app.change("pause")
 		"pause","archive","story","combat","hud","boss","choice","win","loss","ending","continue","confirm":
 			app.begin(style,seed_value)
 			if not app.sim:
@@ -122,6 +132,7 @@ func seek() -> bool:
 	return false
 
 func actions() -> Dictionary:
+	if app.training: return {}
 	if target=="loss" and app.sim.room>=room: return {}
 	if driver=="idle": return {}
 	var result := bot.input(app.sim,route,driver)
@@ -137,6 +148,8 @@ func actions() -> Dictionary:
 func record(a: Dictionary) -> void:
 	var d := {"frame":frame,"state":app.state,"actions":a}
 	if app.state=="story": d.page = app.page
+	if app.training:
+		d.merge({"lesson":app.training.lesson_index+1,"phase":app.training.phase,"complete":app.training.complete})
 	if app.sim:
 		var s = app.sim
 		d.merge({"mode":s.mode,"room":s.room,"tick":s.tick,"room_tick":s.room_tick,"hp":s.player.hp,
@@ -162,6 +175,7 @@ func advance() -> void:
 	if frame>0 and target!="hud":
 		var a := {}
 		if demo and frame in [90,180]:
+			if frame==90: app.select_item(app.entries.find("启程"))
 			app.accept()
 			a = {"menu_confirm":true}
 		elif app.state=="play":

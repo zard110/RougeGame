@@ -186,7 +186,7 @@ noscript { top: 57%; }
 }
 #saving:empty { display: none; }
 #notice { position: absolute; bottom: 14%; border: 1px solid var(--rim); pointer-events: none; }
-#rotate { display: none; }
+#rotate, #lesson { display: none; }
 @media (hover: hover) {
   #tools button:hover { background: #a63020; color: white; }
   #tools.playing #pause:not(:hover, :focus-visible) { opacity: .65; }
@@ -230,6 +230,20 @@ noscript { top: 57%; }
     background: linear-gradient(to right, transparent, var(--gold));
   }
   #rotate span::after { transform: scaleX(-1); }
+  /* On narrow phones reuse the empty strip above the canvas for a legible cue. */
+  #lesson:not([hidden]) + #rotate { display: none; }
+  #lesson {
+    display: grid;
+    gap: .35em;
+    position: absolute;
+    top: calc(25% - 14.0625cqw + 15px);
+    transform: translateY(-50%);
+    text-align: center;
+    font-size: clamp(13px, 3.7cqw, 20px);
+    text-shadow: 0 2px 4px black;
+    pointer-events: none;
+  }
+  #lesson strong { font-size: 1.29em; color: var(--gold); }
   #tools.playing { top: 8px; }
   #load { width: 40%; }
   #detail { line-height: 1.3; }
@@ -341,7 +355,14 @@ noscript { top: 57%; }
   color: var(--gold);
 }
 #pad.choice button:not([data-action="interact"]), #pad:not(.choice) button[data-action="interact"] { display: none; }
-#pad.choice #stick:not(.held) { opacity: .65; }
+#pad.choice #stick:not(.held,.guided) { opacity: .65; }
+#pad .guided {
+  outline: 3px solid #ffdc76;
+  outline-offset: 3px;
+  border-color: #fff7cc;
+  box-shadow: 0 0 0 5px #40260b, 0 0 16px 5px #ffbd42bb, inset 0 0 0 2px #ffdb7788;
+}
+#stick.guided i { background: #ae3524; border-color: #fff2c5; }
 @media (orientation: portrait) {
   #pad { --unit: clamp(44px, 14cqmin, 68px); }
 }

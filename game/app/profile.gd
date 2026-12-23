@@ -15,7 +15,7 @@ var persistent := true
 var data := {
 	"settings":{"keys":DEFAULTS.duplicate(), "music":0.65, "sfx":0.8, "low_fx":false},
 	"runs":0,"wins":0,"best":0,"kills":0,"fastest":0,
-	"styles":["裂甲"],"stories":[], "serial":0,"settled":0,"active":{}
+	"styles":["裂甲"],"stories":[], "serial":0,"settled":0,"active":{},"lessons":0
 }
 
 func open(folder: String) -> void:
@@ -58,6 +58,8 @@ func decode_slot(buffer: PackedByteArray) -> Dictionary:
 	if hash(bytes) != buffer.decode_u32(8): return {}
 	var d = bytes_to_var(bytes)
 	if not d is Dictionary or not d.get("revision") is int: return {}
+	# Older slots have no lesson checklist. Keep the embedded run untouched.
+	if not d.has("lessons"): d.lessons = 0
 	for field in data:
 		if field == "revision": continue
 		if typeof(d.get(field)) != typeof(data[field]): return {}
@@ -65,6 +67,14 @@ func decode_slot(buffer: PackedByteArray) -> Dictionary:
 	if not d.settings.keys is Dictionary or not d.settings.keys.has_all(DEFAULTS.keys()): return {}
 	if not d.active.is_empty() and not d.active.has_all(["id","snapshot","room","title","style"]): return {}
 	return d
+
+func lesson_done(index: int) -> bool:
+	return (data.lessons & (1 << index)) != 0
+
+func finish_lesson(index: int) -> void:
+	if lesson_done(index): return
+	data.lessons |= 1 << index
+	commit()
 
 func commit() -> bool:
 	data.revision = revision + 1

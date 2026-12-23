@@ -37,6 +37,7 @@ class FloorLayer extends Node2D:
 	var sim
 	var details
 	var low:bool
+	var touch_ui:bool
 	var time:float
 	var offset:Vector2
 	var body:Font
@@ -46,6 +47,7 @@ class FloorLayer extends Node2D:
 		sim = c.sim
 		details = c.details
 		low = c.low
+		touch_ui = c.touch_ui
 		time = c.time
 		offset = c.offset
 		body = c.body
@@ -138,6 +140,8 @@ func _floor() -> void:
 			telegraph(e)
 	for g in sim.gates:
 		ink_overlay.flag(field,g)
+	if "lesson_index" in sim:
+		ink_overlay.destination(field)
 	for u in order:
 		stage_light = details.sample(u.pos)
 		stage_ray = details.ray_at(u.pos)
@@ -189,6 +193,9 @@ func _draw() -> void:
 	for item in damage:
 		var pt:Vector2 = item.at + Vector2(0,-1.32*(sim.tick-item.tick))
 		var value := str(item.amount)
+		# Keep damage numbers clear of the armour-break label at the same hit.
+		var center := Vector2(6*value.length(),-8)
+		pt = stage_fx.reserve(pt+center,Vector2(2*center.x+9,30))-center
 		draw_string_outline(body,pt,value,HORIZONTAL_ALIGNMENT_LEFT,-1,21,6,INK)
 		label(pt,value,21,GOLD if item.amount>=40 else IVORY)
 	for gate in sim.gates:

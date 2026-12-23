@@ -2,6 +2,7 @@ extends Node2D
 
 const Profile = preload("res://app/profile.gd")
 const Menu = preload("res://ui/menu.gd")
+const Training = preload("res://sim/training.gd")
 const SIM_PATH = "res://sim/run.gd"
 const VIEW_PATH = "res://view/battle_view.gd"
 const AUDIO_PATH = "res://audio/sound.gd"
@@ -11,6 +12,8 @@ var profile := Profile.new()
 var settings: Dictionary
 var menu := Menu.new()
 var sim
+var training
+var feedback_ticks := 0
 var battle
 var sound
 var test
@@ -107,10 +110,11 @@ func clear_actions() -> void:
 	mouse_aim = false
 
 func save_run() -> void:
-	if sim and sim.mode in ["combat","choice"]:
+	if sim and not training and sim.mode in ["combat","choice"]:
 		profile.checkpoint(sim,run_id,page if state=="story" and story_end=="play" else -1)
 
 func begin(style: String, seed_value: int, resume := false) -> void:
+	if training: change("title")
 	if not ResourceLoader.exists(SIM_PATH) or not ResourceLoader.exists(VIEW_PATH):
 		note("关卡资源未就绪")
 		return
@@ -125,12 +129,31 @@ func begin(style: String, seed_value: int, resume := false) -> void:
 		profile.data.serial += 1
 		run_id = profile.data.serial
 		sim.start(test.seed_value if test else seed_value, style)
+	create_battle()
+	load_room(profile.data.active.get("page",-1) if resume else 0)
+
+func create_battle() -> void:
 	if battle: battle.queue_free()
 	battle = load(VIEW_PATH).new()
 	battle.touch_ui = touch_ui
 	add_child(battle)
 	move_child(battle,0)
-	load_room(profile.data.active.get("page",-1) if resume else 0)
+
+func first_unfinished() -> int:
+	for i in Training.TITLES.size():
+		if not profile.lesson_done(i): return i
+	return -1
+
+func start_lesson(index: int) -> void:
+	run_id = 0
+	feedback_ticks = 0
+	training = Training.new()
+	training.start_lesson(index)
+	sim = training
+	create_battle()
+	music("battle")
+	battle.present(sim,settings)
+	change("play")
 
 func load_room(index: int) -> void:
 	music("boss" if sim.is_boss() else ["battle","mill","sky"][sim.chapter-1])
@@ -186,12 +209,24 @@ func advance(skip := false) -> void:
 		elapsed = 0
 
 func step(actions: Dictionary, present := true) -> void:
+	# Lessons use the same controls and view, but never advance or settle a run.
+	if training and training.complete:
+		training.advance_feedback()
+		if present: battle.present(sim,settings)
+		feedback_ticks += 1
+		if feedback_ticks >= 54: change("graduated")
+		return
 	var room_before: int = sim.room
 	var old_mode: String = sim.mode
 	sim.step(actions)
 	if present:
 		for ev in sim.events: cue(ev.type)
-	if sim.mode in ["win","loss"]:
+	if training:
+		if training.complete:
+			profile.finish_lesson(training.lesson_index)
+			clear_actions()
+		if present: battle.present(sim,settings)
+	elif sim.mode in ["win","loss"]:
 		music("title")
 		battle.present(sim,settings)
 		var ending: Array = sim.ending() if sim.mode == "win" else []
@@ -205,17 +240,18 @@ func step(actions: Dictionary, present := true) -> void:
 		if old_mode != sim.mode: save_run()
 		if present: battle.present(sim,settings)
 
-func change(next: String, cursor := 0) -> void:
+func change(next: String, cursor := -1) -> void:
 	if next in ["settings","archive","records","guide"]:
 		if state in ["title","pause","result"]:
 			origin = state
 			return_focus = focus
 			if next == "archive": archive_page = 0
-	if next == "title":
+	if next in ["title","academy"] or (training and next=="styles"):
 		if battle:
 			battle.queue_free()
 			battle = null
 		sim = null
+		training = null
 		music("title")
 	if next == "pause": save_run()
 	state = next
@@ -226,11 +262,22 @@ func change(next: String, cursor := 0) -> void:
 	binding = ""
 	match state:
 		"title":
-			entries = ["启程","战绩与流派","故事回看","设置"]
+			entries = ["新手教学","启程","战绩与流派","故事回看","设置"]
 			if not web: entries.append("退出游戏")
 			if not profile.data.active.is_empty(): entries.push_front("继续旅程")
+			elif cursor<0 and (profile.data.runs>0 or first_unfinished()<0): cursor = entries.find("启程")
+		"academy":
+			entries = Training.TITLES + ["返回标题"]
+			if cursor<0: cursor = first_unfinished()
+		"graduated":
+			var primary := "下一课"
+			if training.lesson_index+1==Training.TITLES.size():
+				primary = "启程" if profile.data.active.is_empty() else "继续旅程"
+			entries = [primary,"重新练习","教学选关","返回标题"]
 		"styles": entries = ["裂甲","牵引","回旋","返回"]
-		"pause": entries = ["继续战斗","招式手册","设置","故事回看","保存并返回标题"]
+		"pause":
+			if training: entries = ["继续练习","重新练习","教学选关","招式手册","设置","返回标题"]
+			else: entries = ["继续战斗","招式手册","设置","故事回看","保存并返回标题"]
 		"settings": entries = ["音乐","音效","低特效","按键设置","恢复默认","返回"]
 		"bindings": entries = KEY_LABELS + ["返回"]
 		"story": entries = ["继续","跳过"]
@@ -260,7 +307,8 @@ func back() -> void:
 			change(origin,return_focus)
 		"confirm": change("styles",Profile.STYLES.find(pending_style))
 		"story": advance(true)
-		"styles","result": change("title")
+		"graduated": change("academy")
+		"styles","result","academy": change("title")
 		"title":
 			if not web: select_item(entries.size()-1)
 
@@ -268,6 +316,15 @@ func select_item(index: int) -> void:
 	if index == focus: return
 	focus = index
 	cue("ui_move")
+
+func move_row(dir: int) -> void:
+	if state=="academy":
+		# Two rows of three lessons and a centered return button.
+		if focus==6: select_item(1 if dir>0 else 4)
+		else:
+			var target := focus+3*dir
+			select_item(target if target>=0 and target<6 else 6)
+	else: select_item(posmod(focus+dir,entries.size()))
 
 func adjust(dir: int) -> void:
 	if state == "settings" and focus < 3:
@@ -286,6 +343,9 @@ func adjust(dir: int) -> void:
 func accept() -> void:
 	var label: String = entries[focus]
 	cue("ui_accept")
+	if state=="academy" and focus<Training.TITLES.size():
+		start_lesson(focus)
+		return
 	if state == "bindings" and focus < 10:
 		binding = Profile.DEFAULTS.keys()[focus]
 		return
@@ -295,6 +355,9 @@ func accept() -> void:
 		tell(item.title,item.lines,"archive")
 		return
 	match label:
+		"新手教学","教学选关": change("academy")
+		"下一课": start_lesson(training.lesson_index+1)
+		"重新练习": start_lesson(training.lesson_index)
 		"继续旅程": begin("",0,true)
 		"启程","再次启程": change("styles")
 		"战绩与流派": change("records")
@@ -311,7 +374,7 @@ func accept() -> void:
 			pending_style = label
 			if profile.data.active.is_empty(): begin(label,randi())
 			else: change("confirm")
-		"继续战斗": change("play")
+		"继续战斗","继续练习": change("play")
 		"招式手册": change("guide")
 		"重新启程": begin(pending_style,randi())
 		"保存并返回标题":
@@ -372,19 +435,24 @@ func _input(event: InputEvent) -> void:
 				held[action] = true
 				pulses[action] = true
 		elif code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E]: accept()
-		elif code in [KEY_UP,KEY_W]: select_item(posmod(focus-1,entries.size()))
-		elif code in [KEY_DOWN,KEY_S,KEY_TAB]: select_item((focus+1)%entries.size())
+		elif code in [KEY_UP,KEY_W]: move_row(-1)
+		elif code in [KEY_DOWN,KEY_S]: move_row(1)
+		elif code==KEY_TAB: select_item((focus+1)%entries.size())
 		elif code in [KEY_LEFT,KEY_A]: adjust(-1)
 		elif code in [KEY_RIGHT,KEY_D]: adjust(1)
 	elif event is InputEventMouseMotion or event is InputEventMouseButton:
 		var click: bool = event is InputEventMouseButton and event.pressed
 		if state == "play":
-			mouse_aim = (not held.has("attack") and not held.get("touch_attack",false)) or click
+			var keyboard_attack := held.has("attack") or pulses.has("attack") or pulses.has("dart") or pulses.has("skill")
+			if click or (event is InputEventMouseMotion and not keyboard_attack and not held.has("touch_attack")):
+				mouse_aim = true
 			aiming = event.position
 			if event is InputEventMouseButton:
 				if event.button_index == MOUSE_BUTTON_LEFT:
-					held.mouse = click
-					if click: pulses.attack = true
+					if click:
+						held.mouse = true
+						pulses.attack = true
+					else: held.erase("mouse")
 				if event.button_index == MOUSE_BUTTON_RIGHT and click: pulses.dart = true
 			return
 		if click and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -394,7 +462,7 @@ func _input(event: InputEvent) -> void:
 			return
 		if click and event.button_index == MOUSE_BUTTON_LEFT:
 			click_menu(event.position)
-		elif binding == "":
+		elif event is InputEventMouseMotion and binding == "":
 			var target: int = menu.hit(event.position)
 			if target != -1: select_item(target)
 

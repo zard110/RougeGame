@@ -108,7 +108,7 @@ def main():
     args = parser.parse_args()
     profile = args.out.resolve()
     profile.mkdir(exist_ok=False, parents=True)
-    steps = args.steps or ["ENTER,ENTER,ESC,D+J:1,K,SPACE,L,ESC", "ENTER,J:0.4,ESC"]
+    steps = args.steps or ["DOWN,ENTER,ENTER,ESC,D+J:1,K,SPACE,L,ESC", "ENTER,J:0.4,ESC"]
     for index, session in enumerate(steps):
         saves = drive(args.exe.resolve(strict=True), profile, session, args.delay, index)
         if not args.steps and not saves:
