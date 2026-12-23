@@ -14,6 +14,11 @@ var body := FontVariation.new()
 var brush := FontVariation.new()
 var art
 var boxes := []
+const SCROLL := preload("res://art/overlay/landscape.png")
+const VELLUM := preload("res://art/overlay/paper.png")
+const INK_PAPER := preload("res://art/overlay/ink.png")
+const WASH := preload("res://art/overlay/wash.png")
+var printwork := preload("res://view/overlay.gd").new()
 
 func _ready() -> void:
 	body.base_font = preload("res://fonts/NotoSansSC.ttf")
@@ -28,7 +33,7 @@ func rebuild() -> void:
 	for i in n:
 		match app.state:
 			"title": boxes.append(Rect2(96,260+i*53,350,49))
-			"pause": boxes.append(Rect2(462 if app.sim.upgrades.is_empty() else 212,224+i*66,356,55))
+			"pause": boxes.append(Rect2(193,224+i*66,345,55))
 			"styles": boxes.append(Rect2(163+325*i,207,304,287) if i<3 else Rect2(511,541,258,52))
 			"settings": boxes.append(Rect2(321,179+68*i,638,55))
 			"bindings": boxes.append(Rect2(227+421*floori(i/5.0),189+66*(i%5),405,53) if i<10 else Rect2(510,545,260,52))
@@ -61,19 +66,10 @@ func txt(s: String, x: float, y: float, size: int, c := WHITE, hand := false, wi
 func center_text(s: String, y: float, size: int, c := WHITE, hand := false) -> void:
 	txt(s,110,y,size,c,hand,1060,true)
 
-func shape(rect: Rect2, cut := 8.0) -> PackedVector2Array:
-	var x := rect.position.x
-	var y := rect.position.y
-	var w := rect.size.x
-	var h := rect.size.y
-	return PackedVector2Array([Vector2(x+cut,y),Vector2(x+w-cut,y),Vector2(x+w,y+cut),
-		Vector2(x+w,y+h-cut),Vector2(x+w-cut,y+h),Vector2(x+cut,y+h),Vector2(x,y+h-cut),
-		Vector2(x,y+cut),Vector2(x+cut,y)])
-
-func panel(rect: Rect2, fill := INK, border := GOLD, cut := 9.0) -> void:
-	var pts := shape(rect,cut)
-	draw_colored_polygon(pts,fill)
-	draw_polyline(pts,border,1.4,true)
+func panel(rect:Rect2, fill:=INK, border:=GOLD, _cut:=0.0) -> void:
+	draw_texture_rect(VELLUM,rect.grow(1.5),false,border)
+	if fill.r<0.15: draw_texture_rect(INK_PAPER,rect,false)
+	else: draw_texture_rect(VELLUM,rect,false,fill*Color(1.1,1.3,1.8))
 
 func knot(pos: Vector2, size: float, col: Color) -> void:
 	var dx := Vector2(size,0)
@@ -86,17 +82,15 @@ func line_art(x: float,y: float,w: float) -> void:
 	knot(Vector2(x,y),5,GOLD)
 	knot(Vector2(x+w,y),5,GOLD)
 
-func stroke(rect: Rect2) -> void:
-	var p := rect.position
-	var w := rect.size.x
-	var h := rect.size.y
-	var pts := PackedVector2Array([p+Vector2(8,4),p+Vector2(w*.55,3),p+Vector2(w-8,0),
-		p+Vector2(w-24,5),p+Vector2(w,7),p+Vector2(w-15,15),p+Vector2(w-4,16),
-		p+Vector2(w-13,h*.7),p+Vector2(w-1,h*.8),p+Vector2(w-41,h-4),p+Vector2(w-21,h-2),
-		p+Vector2(w*.4,h-2),p+Vector2(0,h),p+Vector2(8,h-9),p+Vector2(2,h*.63),p+Vector2(9,13)])
-	draw_colored_polygon(pts,RED)
-	for i in 4:
-		draw_line(p+Vector2(w*.62+i*7,4+i*10),p+Vector2(w+3-i*3,1+i*11),RED,1.2,true)
+func stroke(rect:Rect2) -> void:
+	var area := rect.grow_individual(13,7,17,7)
+	printwork.swash(self,area,Color("8e211ac0"))
+	printwork.swash(self,area.grow(-1.5),Color("ca3a27"))
+
+func foot_wash(height:float) -> void:
+	draw_set_transform(Vector2(0,720),0,Vector2(1,-1))
+	draw_texture_rect(WASH,Rect2(0,0,1280,height),false)
+	draw_set_transform(Vector2.ZERO)
 
 func backdrop() -> void:
 	if not app.battle:
@@ -129,29 +123,36 @@ func title() -> void:
 		txt(app.entries[i],148,mid,34,WHITE if active else GOLD,true)
 		if app.entries[i]=="继续旅程":
 			txt("第 %d 间"%app.profile.data.active.room,329,mid,18,WHITE)
-	draw_rect(Rect2(0,627,1280,93),Color("0b1a20fa"))
-	line_art(83,627,1114)
+	foot_wash(145)
 	txt("方向键选择    回车确认    鼠标点击",87,662,22,WHITE)
-	var k = app.settings.keys
+	var k := printwork.key_labels(app.settings.keys)
 	txt("%s 连斩    %s 投镖与收镖    %s 流派技    %s 闪避    Esc 暂停"%[k.attack,k.dart,k.skill,k.dash],542,662,22,WHITE,false,650)
 	txt("F11 切换全屏",87,696,18,GOLD)
 
 func frame(title_text: String,w := 881.0,h := 565.0) -> void:
 	var rect := Rect2(640-w*.5,360-h*.5,w,h)
 	if not app.battle: draw_rect(Rect2(0,0,1280,720),Color("06121677"))
-	panel(rect,Color("102128fa"),GOLD,18)
-	draw_polyline(shape(rect.grow(-7),15),FAINT,1.5,true)
+	draw_texture_rect(INK_PAPER,rect.grow(9),false,Color("03090680"))
+	draw_texture_rect(VELLUM,rect.grow(1.4),false,Color("d8bb8ccc"))
+	draw_texture_rect(SCROLL,rect,false)
 	var y := rect.position.y+49
-	center_text(title_text,y,51,GOLD,true)
+	var span := minf(110,w*.17)
 	for dir in [-1,1]:
-		line_art(640 + dir*228 - 50,y,100)
+		var center:float = 640+dir*(title_text.length()*25+span*.75)
+		printwork.swash(self,Rect2(center-span/2,y+3,span,3),Color("dfb57b88"))
+		knot(Vector2(center-dir*span*.42,y+4),4,GOLD)
+	center_text(title_text,y,51,GOLD,true)
 
 func buttons(start := 0) -> void:
 	for i in range(start,boxes.size()):
 		var r: Rect2 = boxes[i]
-		if i == app.focus: stroke(r)
-		else: panel(r,JADE,FAINT)
-		txt(app.entries[i],r.position.x,r.get_center().y,30,WHITE,true,r.size.x,true)
+		if i==app.focus:
+			stroke(r)
+		else:
+			printwork.swash(self,r.grow_individual(6,0,6,0),Color("091b2260"))
+			printwork.swash(self,Rect2(r.position+Vector2(19,r.size.y-2),Vector2(r.size.x-38,2)),FAINT)
+		txt(app.entries[i],r.position.x+1,r.get_center().y+2,31,Color("121818a0"),true,r.size.x,true)
+		txt(app.entries[i],r.position.x,r.get_center().y,31,WHITE if i==app.focus else GOLD,true,r.size.x,true)
 
 func _draw() -> void:
 	if not app or app.state == "": return
@@ -178,10 +179,10 @@ func _draw() -> void:
 		"story": story()
 		"guide": guide()
 	if app.state not in ["title","story"]:
-		draw_rect(Rect2(0,650,1280,70),Color("0b1a20ef"))
+		foot_wash(96)
 		center_text("左右调节    回车确认    Esc 返回" if app.state == "settings" else "方向键选择    回车确认    Esc 返回",679,19,WHITE)
 	if app.flash_time>0 or app.profile.error!="":
-		draw_rect(Rect2(180,653,920,53),INK)
+		printwork.swash(self,Rect2(150,642,980,77),INK)
 		center_text(app.flash if app.flash_time>0 else app.profile.error,679,21,GOLD)
 
 func styles() -> void:
@@ -193,21 +194,23 @@ func styles() -> void:
 		var enabled: bool = app.entries[i] in app.profile.data.styles
 		var x := r.position.x
 		var col := GOLD if enabled else MUTED
-		panel(r,JADE if active else INK,GOLD if active else FAINT)
-		if active: draw_polyline(shape(r.grow(-5)),FAINT,1.5,true)
-		if active: stroke(Rect2(x+46,248,212,73))
-		txt(app.entries[i],x,283,62,WHITE if active else col,true,r.size.x,true)
-		txt(NAMES[i],x,357,31,col,true,r.size.x,true)
-		txt(SKILLS[i],x,401,20,WHITE,false,r.size.x,true)
-		line_art(x+59,431,r.size.x-118)
-		txt("回车启程" if enabled else lock_text(i),x+14,461,19,col,false,r.size.x-28,true)
+		draw_texture_rect(VELLUM,r,false,Color.WHITE if active else Color("e6c08399"))
+		draw_texture_rect(INK_PAPER,r.grow(-3),false,Color("e5fbff") if active else Color("b6c8c7"))
+		var tint := Color(1.17,1.14,1.1,1.0) if enabled else Color("e2dccab7")
+		printwork.picture(self,[3,4,6][i],Vector2(x+152,263),Vector2(114,92),tint)
+		if active: stroke(Rect2(x+43,305,217,53))
+		txt(app.entries[i],x,331,47,WHITE if active else col,true,r.size.x,true)
+		txt(NAMES[i],x,383,27,col,true,r.size.x,true)
+		txt(SKILLS[i],x,417,20,WHITE,false,r.size.x,true)
+		line_art(x+59,440,r.size.x-118)
+		txt("回车启程" if enabled else lock_text(i),x+14,465,19,col,false,r.size.x-28,true)
 	buttons(3)
 
 func setting_row(i: int, label: String, value: String) -> void:
 	var r: Rect2 = boxes[i]
 	var y := r.get_center().y
 	if app.focus == i: stroke(r)
-	else: panel(r,JADE,FAINT)
+	else: printwork.swash(self,Rect2(r.position+Vector2(10,r.size.y-2),Vector2(r.size.x-20,2)),FAINT)
 	txt(label,r.position.x+35,y,23,WHITE)
 	txt(value,r.end.x-138,y,22,GOLD,false,119,true)
 
@@ -233,6 +236,7 @@ func bindings() -> void:
 		setting_row(i,app.entries[i],app.settings.keys[action])
 	buttons(10)
 	if app.binding != "":
+		draw_rect(Rect2(0,0,1280,720),Color("030d13af"))
 		panel(Rect2(334,275,612,157),INK)
 		center_text("请按下新键   ·   "+app.entries[app.focus],335,33,GOLD,true)
 		center_text("Esc 取消",392,19,MUTED)
@@ -270,7 +274,9 @@ func records() -> void:
 func story() -> void:
 	if app.can_practice(): practice_bell()
 	var r := Rect2(106,395,1068,251)
-	panel(r,Color("0a1b21f5"),GOLD,14)
+	draw_texture_rect(SCROLL,r,false)
+	printwork.swash(self,Rect2(127,584,706,59),Color("10202bce"))
+	printwork.swash(self,Rect2(1032,411,126,46),Color("10202bc6"))
 	stroke(Rect2(146,367,305,75))
 	txt(app.story_title,146,404,40,WHITE,true,305,true)
 	txt("%d  /  %d"%[app.page+1,app.lines.size()],1065,434,19,GOLD)
@@ -279,6 +285,11 @@ func story() -> void:
 	var rows := []
 	while text.length()>wrap:
 		var boundary := wrap
+		if text.length()-wrap<11:
+			for j in range(wrap-1,16,-1):
+				if text[j] in "，。？！；":
+					boundary = j+1
+					break
 		if text[boundary] in "，。、？！；：”」": boundary -= 1
 		rows.append(text.left(boundary))
 		text = text.substr(boundary)
@@ -286,7 +297,7 @@ func story() -> void:
 	for i in rows.size():
 		txt(rows[i],168,486+i*41,26,WHITE,false,937)
 	if app.story_end=="play" and app.sim.room==1:
-		var k = app.settings.keys
+		var k := printwork.key_labels(app.settings.keys)
 		var hint := "%s %s %s %s 移动    %s 连斩    %s 闪避    Esc 跳过"%[k.up,k.left,k.down,k.right,k.attack,k.dash]
 		if app.page>0: hint = "%s 投镖，走位后再按 %s 收镖破甲    %s 饮药    Esc 跳过"%[k.dart,k.dart,k.potion]
 		if app.can_practice(): hint = "投镖练习不会消耗招式。回车继续，Esc 跳过，稍候自动开战。"
@@ -318,11 +329,15 @@ func result() -> void:
 
 func guide() -> void:
 	frame("招式手册",955)
-	var k = app.settings.keys
+	var k := printwork.key_labels(app.settings.keys)
 	var names := [k.up+" "+k.left+" "+k.down+" "+k.right,k.attack+" ／ 左键", k.dart+" ／ 右键",k.skill,k.dash,k.potion,k.interact]
 	var desc := ["移动。用鼠标指向目标，键盘攻击自动瞄准。","按住连斩，第三击威力更强。","投镖钉住落点，走位后再次按键，沿线收镖破甲。","施展所选流派的招式。","向移动方向闪避，穿过敌人的进攻。","饮药恢复体力。","靠近路口，确认所选路径。"]
 	for i in names.size():
-		txt(names[i],212,205+i*46,20,GOLD,false,173,true)
+		if i==0 and body.get_string_size(names[0],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>173:
+			txt(k.up+"   "+k.left,197,193,17,GOLD,false,203,true)
+			txt(k.down+"   "+k.right,197,216,17,GOLD,false,203,true)
+		else:
+			txt(names[i],212,205+i*46,20,GOLD,false,173,true)
 		txt(desc[i],416,205+i*46,22,WHITE,false,631)
 	buttons()
 
@@ -334,27 +349,16 @@ func practice_bell() -> void:
 	var swing := sin(recall*19.0)*exp(-2*recall) if recall>=0 else 0.0
 	var short_fx: bool = app.settings.low_fx
 	if short_fx: swing = 0
-	var hand := Vector2(267,353)
+	var hand:Vector2 = app.battle.actors.hand
+	if hand.is_zero_approx(): hand = Vector2(278,336)
 	var hook := Vector2(910,83)
 	var pivot := hook+Vector2(0,84).rotated(swing*0.17)
 	var anchor := pivot+Vector2(0,34).rotated(swing*0.48)
-	# Braided suspension and a cut-paper brass shell
-	draw_line(hook-Vector2(0,83),pivot,INK,10,true)
-	draw_line(hook-Vector2(0,83),pivot,RED,6,true)
+	# The hook stays in place as the bell swings on its cord.
+	draw_line(hook-Vector2(0,83),pivot,INK,9,true)
+	draw_line(hook-Vector2(0,83),pivot,RED,5,true)
 	draw_set_transform(pivot,swing*.48)
-	draw_arc(Vector2.ZERO,12,0,TAU,30,INK,11,true)
-	draw_arc(Vector2.ZERO,12,0,TAU,30,GOLD,6,true)
-	draw_circle(Vector2(0,64),10,INK)
-	draw_circle(Vector2(0,64),7,GOLD)
-	var bell := PackedVector2Array([Vector2(-41,60),Vector2(-31,45),Vector2(-25,19),
-		Vector2(-15,9),Vector2(15,9),Vector2(25,19),Vector2(31,45),Vector2(41,60),Vector2(-41,60)])
-	draw_colored_polygon(bell,Color("ce873c"))
-	draw_polyline(bell,INK,6,true)
-	draw_colored_polygon([Vector2(-27,45),Vector2(-21,20),Vector2(-13,13),Vector2(1,13),
-		Vector2(-3,45)],GOLD)
-	draw_line(Vector2(-29,47),Vector2(29,47),INK,4,true)
-	draw_line(Vector2(-32,54),Vector2(32,54),GOLD,5,true)
-	knot(Vector2(0,31),10,INK)
+	printwork.picture(self,8,Vector2(-10,37),Vector2(114,97))
 	draw_set_transform(Vector2.ZERO)
 	if recall>=0 and not short_fx:
 		for side in [-1,1]:
@@ -376,10 +380,9 @@ func practice_bell() -> void:
 			draw_polyline(cord,RED,6,true)
 			draw_polyline(cord,Color("ff915a"),1.5,true)
 			draw_set_transform(tip,hand.angle_to_point(anchor))
-			draw_colored_polygon([Vector2(-26,-9),Vector2(18,0),Vector2(-26,9),Vector2(-19,0)],INK)
-			draw_colored_polygon([Vector2(-20,-5),Vector2(12,0),Vector2(-20,5)],WHITE)
+			printwork.picture(self,4,Vector2(-19,5),Vector2(69,48))
 			draw_set_transform(Vector2.ZERO)
-	var action := app.settings.keys.dart as String
+	var action := printwork.key_label(app.settings.keys.dart)
 	var message: String = ["按 %s 或右键投镖，牵住断铃"%action,"再按 %s 或右键收镖，拉响断铃"%action,"铃响了，循着红绳去找风。"][stage]
 	panel(Rect2(350,105,482,63),Color("102128f5"),GOLD)
 	txt(message,365,136,24,WHITE,false,452,true)
@@ -387,14 +390,24 @@ func practice_bell() -> void:
 func pause_sheet() -> void:
 	var s = app.sim
 	var buffs: Array = s.upgrades
-	frame("暂歇",512 if buffs.is_empty() else 1000,523)
-	center_text("%s   ·   第 %d 间   %s"%[s.player.style,s.room,s.title],193,20,MUTED)
+	frame("暂歇",1020,555)
+	center_text("%s流   ·   第 %d 间   %s"%[s.player.style,s.room,s.title],184,21,MUTED)
 	buttons()
-	if buffs.is_empty(): return
-	draw_line(Vector2(609,240),Vector2(609,530),FAINT,1.5)
-	txt("本局强化",648,240,30,GOLD,true)
-	line_art(785,240,293)
-	for i in buffs.size():
-		var y := 291+46*i
-		txt(buffs[i],648,y,21,GOLD)
-		txt(s.Relics.TEXT[buffs[i]],748,y,20,WHITE,false,338)
+	var r := Rect2(572,217,512,344)
+	draw_texture_rect(INK_PAPER,r.grow(4),false,Color("10080699"))
+	draw_texture_rect(VELLUM,r,false)
+	var ink := Color("382317")
+	var vermilion := Color("882419")
+	txt("本局强化" if buffs else "行镖要诀",614,258,34,ink,true)
+	printwork.swash(self,Rect2(789,257,249,3),Color("a97f4799"))
+	if buffs.is_empty():
+		printwork.picture(self,4,Vector2(828,360),Vector2(165,135))
+		txt("投出绳镖后，绕到敌人身后。",591,464,21,ink,false,474,true)
+		txt("红绳穿过敌人时，按 %s 收镖破甲。"%printwork.key_label(app.settings.keys.dart),591,502,21,vermilion,false,474,true)
+	else:
+		for i in buffs.size():
+			var y := 304+42*i
+			txt(buffs[i],614,y,22,vermilion)
+			txt(s.Relics.TEXT[buffs[i]],715,y,20,ink,false,340)
+		if buffs.size()<4:
+			printwork.picture(self,8,Vector2(964,471),Vector2(126,115),Color("98653771"))

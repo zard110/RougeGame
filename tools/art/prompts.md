@@ -1,4 +1,10 @@
-# 内置 imagegen 生成记录
+# 标题插画与 1.0 版场景提示词存档
+
+1.1 版沿用下方 `title.png` 标题插画。旧版 `road.png`、`mill.png`、`sky.png` 的提示词仅作历史记录。
+
+本次新增的插画及动作视频通过 BeefTV 生成，图像模型为 `dola-seedream-5-5-261028`，视频模型为 `minimax-h3-beeftv`，视频分辨率为 480p。将另附的原始素材包解压到仓库根目录，原图和视频位于 `work/atelier/raw/`，提示记录位于 `work/atelier/prompts.json`。制作方法见 [场景](stage.md)、[角色与动作](cast.md) 和 [菜单与道具](overlay.md)。配乐和音效沿用 [本地合成流程](README.md)。
+
+以下记录来自内置 imagegen。
 
 ## game/art/title.png
 
