@@ -12,6 +12,8 @@
   const buttons = Object.fromEntries(
     Array.from(pad.querySelectorAll('button'), button => [button.dataset.action, button])
   );
+  const controls = [stick, ...Object.values(buttons)];
+  let lastLesson;
   let failed = false;
   let ready = false;
   let playing = false;
@@ -48,15 +50,26 @@
   }
 
   function guide(hud) {
-    const active = touch && hud?.academy;
-    for (const control of [stick, ...Object.values(buttons)]) {
-      control.classList.toggle('guided', control.dataset.action === active);
+    const training = touch && hud?.lesson != null;
+    if (lastLesson !== hud?.lesson || hud?.complete) clearPointers();
+    lastLesson = hud?.lesson;
+    const active = training && hud.academy;
+    for (const control of controls) {
+      const action = control.dataset.action;
+      const current = action === active && hud.ready;
+      control.hidden = training && !hud.learned.includes(action);
+      control.classList.toggle('guided', current);
+      // Introduced actions keep their normal positions, without accepting a
+      // second move during the demonstration or a pointer held across scenes.
+      const locked = training && (hud.complete || (action !== 'move' && !current));
+      if (locked) control.setAttribute('aria-disabled', 'true');
+      else control.removeAttribute('aria-disabled');
     }
-    lesson.hidden = !touch || hud?.lesson == null;
+    lesson.hidden = !training;
     if (lesson.hidden) return;
-    const input = !active ? '完成' : active === 'move' ? '左摇杆' :
+    const input = !hud.ready ? '' : active === 'move' ? '左摇杆' :
       (buttons[active].querySelector('span') || buttons[active]).textContent;
-    const message = input + ' · ' + hud.goal;
+    const message = input ? input + ' · ' + hud.goal : hud.goal;
     if (lesson.firstElementChild.textContent !== message) lesson.firstElementChild.textContent = message;
     if (lesson.lastElementChild.textContent !== hud.effect) lesson.lastElementChild.textContent = hud.effect;
   }
@@ -146,7 +159,7 @@
     const target = event.target.closest('[data-action]');
     if (!target || event.button !== 0) return;
     event.preventDefault();
-    if (target.classList.contains('held')) return;
+    if (target.classList.contains('held') || target.getAttribute('aria-disabled') === 'true') return;
     target.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, target);
     target.classList.add('held');
@@ -235,7 +248,7 @@
     clearTimeout(loadTimer);
     if (error) console.error(error);
     clearPointers();
-    tools.hidden = pad.hidden = true;
+    tools.hidden = pad.hidden = lesson.hidden = true;
     cover.hidden = false;
     cover.classList.add('failed');
     byId('status').textContent = summary;

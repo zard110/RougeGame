@@ -28,6 +28,9 @@ var intervals := PackedInt64Array()
 var last_draw := 0
 var warmup := 30
 var demo := false
+var shown_action := []
+var reading := 0
+var pressing := ""
 var choice_frames := 0
 var held_frames := 0
 var draining := false
@@ -48,7 +51,7 @@ func configure(root, args: PackedStringArray) -> bool:
 	style = options.get("style",style)
 	benchmark = int(options.get("benchmark",0))
 	frames = maxi(int(options.get("frames",1)),1)
-	demo = options.get("demo-intro","0")=="1"
+	demo = target=="onboarding" or options.get("demo-intro","0")=="1"
 	choice_frames = maxi(0,roundi(60*float(options.get("choice-sec","0"))))
 	headless = DisplayServer.get_name()=="headless"
 	out = ProjectSettings.globalize_path(options.get("out","res://../work/replay-"+str(OS.get_process_id()))).simplify_path()
@@ -74,14 +77,15 @@ func start() -> void:
 		fail("intro uses the first unlocked style")
 		return
 	match "title" if demo else target:
-		"title","styles","settings","bindings","records","guide": app.change("title" if demo else target)
-		"academy": app.change("academy")
+		"title": pass
+		"styles","settings","bindings","records","guide": app.change(target)
 		"training":
-			var lesson := int(options.get("lesson",1))-1
-			if lesson<0 or lesson>=app.Training.TITLES.size():
-				fail("invalid lesson")
+			var stage := int(options.get("stage",1))-1
+			if options.has("lesson"): stage = app.Training.ORDER.find(int(options.lesson)-1)
+			if stage<0 or stage>=app.Training.ORDER.size():
+				fail("invalid stage")
 				return
-			app.start_lesson(lesson)
+			app.start_lesson(app.Training.ORDER[stage])
 			for i in offset: app.step({},false)
 			app.battle.present(app.sim,app.settings)
 			if options.get("pause","0")=="1": app.change("pause")
@@ -131,8 +135,43 @@ func seek() -> bool:
 		app.step(actions(),false)
 	return false
 
+func key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = down
+	app.handle_input(event)
+
+func action_key(action: String, down: bool) -> void:
+	key(OS.find_keycode_from_string(app.settings.keys[action]),down)
+
+# Wait for the actual on-screen prompt, then use the normal key bindings.
+# Only movement and the three-hit combo require holding a key.
+func intro_input() -> Dictionary:
+	var s = app.training
+	var shown := [s.lesson_index,s.phase,s.prompt.action,s.prompt.ready,s.complete]
+	if shown!=shown_action:
+		if pressing!="": action_key(pressing,false)
+		pressing = ""
+		reading = 0
+		shown_action = shown
+	if s.complete or not s.prompt.ready: return app.controls()
+	reading += 1
+	if reading==72:
+		var action: String = s.prompt.action
+		if action in ["move","attack"]:
+			pressing = "right" if action=="move" else "attack"
+			action_key(pressing,true)
+		else:
+			if action=="dash": action_key("left",true)
+			action_key(action,true)
+			action_key(action,false)
+			var input: Dictionary = app.controls()
+			if action=="dash": action_key("left",false)
+			return input
+	return app.controls()
+
 func actions() -> Dictionary:
-	if app.training: return {}
+	if app.training: return intro_input() if demo else {}
 	if target=="loss" and app.sim.room>=room: return {}
 	if driver=="idle": return {}
 	var result := bot.input(app.sim,route,driver)
@@ -149,15 +188,16 @@ func record(a: Dictionary) -> void:
 	var d := {"frame":frame,"state":app.state,"actions":a}
 	if app.state=="story": d.page = app.page
 	if app.training:
-		d.merge({"lesson":app.training.lesson_index+1,"phase":app.training.phase,"complete":app.training.complete})
+		d.merge({"stage":app.intro_stage()+1,"phase":app.training.phase,"complete":app.training.complete,
+			"goal":app.training.prompt.goal})
 	if app.sim:
 		var s = app.sim
 		d.merge({"mode":s.mode,"room":s.room,"tick":s.tick,"room_tick":s.room_tick,"hp":s.player.hp,
 			"route":s.route,"stats":s.stats,"upgrades":s.upgrades,"seed":s.seed_value})
-	var key: String = app.state+str(d.get("room",""))+d.get("mode","")
-	if key!=last_state:
+	var signature: String = app.state+str(d.get("room",""))+d.get("mode","")+d.get("goal","")
+	if signature!=last_state:
 		print("REPLAY_STATE ",JSON.stringify(d))
-		last_state = key
+		last_state = signature
 	log_file.store_line(JSON.stringify(d))
 
 func advance() -> void:
@@ -174,19 +214,16 @@ func advance() -> void:
 		app.sound.stop_all()
 	if frame>0 and target!="hud":
 		var a := {}
-		if demo and frame in [90,180]:
-			if frame==90: app.select_item(app.entries.find("启程"))
-			app.accept()
+		if demo and frame==90:
+			key(KEY_ENTER,true)
+			key(KEY_ENTER,false)
 			a = {"menu_confirm":true}
 		elif app.state=="play":
 			a = actions()
 			app.step(a)
-		elif app.can_practice() and options.get("lesson","0")=="1":
-			if (app.lesson==0 and app.elapsed>=0.42) or (app.lesson==1 and app.elapsed>=1.53):
-				app.practice()
-				a = {"practice":app.settings.keys.dart}
-		elif app.state=="story" and app.elapsed>=float(options.get("story-sec","2.5")):
-			app.advance()
+		elif app.state=="story":
+			var duration: float = app.story_duration() if target=="onboarding" else 2.5
+			if app.elapsed>=float(options.get("story-sec",duration)): app.advance()
 		record(a)
 	if not headless and options.get("movie-only","0")!="1":
 		waiting = true

@@ -53,6 +53,8 @@ func new_style(style: String) -> bool:
 func run() -> void:
 	app = Seeded.new()
 	app.profile = Isolated.new()
+	# Test a player who completed the 1.3 tutorial and can choose a style.
+	app.profile.data.lessons = 63
 	root.add_child(app)
 	app.set_physics_process(false)
 	print("PROFILE ",app.profile.path)

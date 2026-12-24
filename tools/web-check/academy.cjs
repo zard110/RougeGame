@@ -27,9 +27,15 @@ async function run(browser, touch) {
     await page.locator('#tools').waitFor({timeout: 90000});
     await page.evaluate(() => {
       const publish = window.fufeng.state;
+      window.screens = [];
+      window.stages = [];
       window.fufeng.state = (...args) => {
         [window.screenName] = args;
         window.hud = args[5] && JSON.parse(args[5]);
+        if (window.screens.at(-1) !== args[0]) window.screens.push(args[0]);
+        if (window.hud?.stage != null && window.stages.at(-1) !== window.hud.stage) {
+          window.stages.push(window.hud.stage);
+        }
         publish(...args);
       };
     });
@@ -41,19 +47,29 @@ async function run(browser, touch) {
     else await page.mouse.click(...point);
     if (expected) await wait(expected);
   }
-  async function step(lesson, phase, action) {
-    await page.waitForFunction(([lesson, phase, action]) => {
+  const order = [0, 1, 4, 2, 3, 5];
+  const moves = ['attack', 'dash', 'potion', 'dart', 'skill', 'interact'];
+  async function step(stage, phase, action) {
+    await page.waitForFunction(([stage, phase, action]) => {
       const h = window.hud;
-      return h?.lesson === lesson && h.phase === phase && h.academy === action && !h[action];
-    }, [lesson, phase, action], {timeout: 12000});
+      return h?.stage === stage && h.phase === phase && h.academy === action &&
+        h.ready && !h[action];
+    }, [stage, phase, action], {timeout: 15000});
+    assert.equal(await page.evaluate(() => window.hud.lesson), order[stage]);
     const guided = page.locator('#pad .guided');
     assert.equal(await guided.count(), touch ? 1 : 0);
     if (touch) {
       assert.equal(await guided.getAttribute('data-action'), action);
       assert(await guided.isVisible());
       assert.equal(await page.locator('#pad .held').count(), 0);
+      const visible = await page.locator('#pad button:visible').evaluateAll(nodes =>
+        nodes.map(button => button.dataset.action).sort());
+      const expected = stage === 5 ? [] : moves.slice(0,stage);
+      if (action !== 'move') expected.push(action);
+      assert.deepEqual(visible, expected.sort());
+      assert.equal(await page.locator('#pad button:visible:not([aria-disabled=true])').count(), action === 'move' ? 0 : 1);
     } else assert(await page.locator('#pad').isHidden());
-    console.log(name, lesson + 1, phase + 1, action);
+    console.log(name, stage + 1, action);
   }
   async function hold(action, key, until) {
     if (touch) {
@@ -78,31 +94,28 @@ async function run(browser, touch) {
     assert(await page.locator('#pad').isHidden());
     assert.equal(await page.locator('.guided').count(), 0);
   }
-  async function finish(i) {
-    // Capture feedback while it plays. Slow renderers may have reached the
-    // next screen already, so the actual assertion is the resulting menu.
-    const playing = await page.waitForFunction(() => {
-      if (window.screenName === 'graduated') return 'menu';
-      if (window.hud?.complete) return 'feedback';
-    }, null, {timeout: 15000});
-    if (await playing.jsonValue() === 'feedback') {
-      await page.screenshot({path: path.join(output, name + '-feedback-' + i + '.png')});
+  async function transition(stage) {
+    // If a slow renderer has already crossed the boundary, assert the next
+    // state as usual rather than forcing the engine to wait for a screenshot.
+    await page.waitForFunction(stage => window.hud?.complete || window.hud?.stage > stage ||
+      window.screenName === 'story', stage, {timeout: 15000});
+    if (await page.evaluate(() => window.hud?.complete)) {
+      await page.screenshot({path: path.join(output, name + '-feedback-' + (stage+1) + '.png')});
+      if (stage < 5) {
+        assert.equal(await page.locator('#pad .held').count(), 0);
+        await page.waitForFunction(stage => window.hud?.stage === stage + 1, stage, {timeout: 15000});
+      }
     }
-    await wait('graduated');
-    assert(await page.locator('#pad').isHidden());
-    assert.equal(await page.locator('.guided').count(), 0);
-    await shot('done-' + i);
-    if (i < 6) await menu(354, 287, 'play');
   }
+  const slots = () => page.evaluate(() => [0, 1].map(i => localStorage.getItem('fufeng.journey.' + i)));
   try {
     await load();
-    if (touch) await menu(185, 280, 'academy');
+    await shot('start');
+    if (touch) await menu(185, 280, 'play');
     else {
       await page.keyboard.press('Enter');
-      await wait('academy');
+      await wait('play');
     }
-    await shot('academy');
-    await menu(260, 268, 'play');
     await step(0, 0, 'move');
     if (touch) {
       await page.setViewportSize({width: 390, height: 844});
@@ -124,69 +137,106 @@ async function run(browser, touch) {
     }
     await menu(355, 302, 'play'); // restart
     await step(0, 0, 'move');
+    await page.evaluate(() => { window.screens = [window.screenName]; });
     await shot('move');
     await hold('move', 'd', () => window.hud?.academy === 'attack');
     await step(0, 1, 'attack');
     await shot('attack');
-    await hold('attack', 'x', () => window.hud?.complete || window.screenName === 'graduated');
-    await finish(1);
+    await hold('attack', 'x', () => window.hud?.complete || window.hud?.stage === 1);
+    await transition(0);
+
     await step(1, 0, 'dash');
     await shot('warning');
-    // A slow browser may already have missed the first warning.
+    // The first warning may finish while a slow browser captures it.
     for (let attempt = 0; attempt < 3; attempt++) {
-      await page.waitForFunction(() => window.screenName === 'graduated' || window.hud?.complete ||
-        (window.hud?.goal === '闪出红圈' && !window.hud.dash));
-      if (await page.evaluate(() => window.screenName === 'graduated' || window.hud?.complete)) break;
+      await page.waitForFunction(() => window.hud?.complete || window.hud?.stage === 2 ||
+        (window.hud?.ready && !window.hud.dash));
+      if (await page.evaluate(() => window.hud?.complete || window.hud?.stage === 2)) break;
       await use('dash', 'Space');
-      await page.waitForFunction(() => window.hud?.dash || window.hud?.complete || window.screenName === 'graduated');
+      await page.waitForFunction(() => window.hud?.dash || window.hud?.complete || window.hud?.stage === 2);
     }
-    await finish(2);
-    await step(2, 0, 'dart');
+    await transition(1);
+    await step(2, 0, 'potion');
+    const checkpoint = await context.storageState();
+    await shot('potion');
+    await use('potion', 'q');
+    await transition(2);
+    await step(3, 0, 'dart');
+    await shot('throw');
     if (touch) await use('dart', 'k');
     else await page.mouse.click(760, 460, {button: 'right'});
-    await step(2, 1, 'dart');
+    await step(3, 1, 'dart');
     if (touch) assert.equal(await page.locator('[data-action=dart] span').textContent(), '收镖');
     await shot('recall');
     await use('dart', 'k');
-    await finish(3);
+    await transition(3);
     for (let i = 0; i < 3; i++) {
-      await step(3, i, 'skill');
+      await step(4, i, 'skill');
       await shot('skill-' + i);
       await use('skill', 'l');
+      if (i < 2) {
+        await page.waitForFunction(i => !window.hud?.ready || window.hud?.phase !== i, i);
+        await shot('skill-hit-' + i);
+      }
     }
-    await finish(4);
-    await step(4, 0, 'potion');
-    await shot('potion');
-    await use('potion', 'q');
-    await finish(5);
-    await step(5, 0, 'move');
-    await pause();
-    await menu(360, 242, 'play');
+    await transition(4);
     await step(5, 0, 'move');
     if (touch) await page.setViewportSize({width: 568, height: 320});
-    await shot('fork');
+    await shot('flag');
     await hold('move', 'd', () => window.hud?.academy === 'interact');
     await step(5, 1, 'interact');
     await shot('confirm');
     await use('interact', 'e');
-    await finish(6);
+    await transition(5);
+    await wait('story');
+    assert.deepEqual(await page.evaluate(() => window.screens), ['play', 'story']);
+    assert.deepEqual(await page.evaluate(() => window.stages), [0,1,2,3,4,5]);
+    await shot('story');
     if (touch) await page.setViewportSize(viewport);
-    await menu(360, 363, 'play'); // repeat from completion
-    await step(5, 0, 'move');
+    await menu(1040, 615, 'play');
+    assert.equal(await page.locator('#pad .guided, #pad [aria-disabled=true]').count(), 0);
+    if (touch) assert.equal(await page.locator('#pad button:visible').count(), 5);
+    await shot('campaign');
     await pause();
-    await menu(360, 364, 'academy');
-    await shot('complete');
-    await load();
-    if (!touch) {
-      await page.keyboard.press('Enter'); // all six completed, default is now Start
-      await wait('styles');
-      await page.keyboard.press('Escape');
-      await wait('title');
+    await menu(340, 515, 'title');
+    const saved = await slots();
+    await shot('return');
+    await menu(194, 390, 'play'); // review without disturbing the real run
+    await step(0, 0, 'move');
+    assert(await page.evaluate(() => window.hud.reviewing));
+    await pause();
+    await menu(340, 365, 'title');
+    assert.deepEqual(await slots(), saved);
+    await menu(183, 338, 'styles'); // second journey still offers a choice of styles
+    await menu(645, 569, 'title');
+    await menu(188, 280, 'play');
+    await pause();
+
+    // Open the actual mid-story checkpoint under another disposable browser profile.
+    const resumed = await browser.newContext({viewport, hasTouch: touch, isMobile: touch, storageState: checkpoint});
+    try {
+      const tab = await resumed.newPage();
+      tab.on('pageerror', err => errors.push(err.message));
+      tab.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
+      await tab.goto(url);
+      await tab.locator('#tools').waitFor({timeout: 90000});
+      await tab.screenshot({path: path.join(output, name + '-resume-title.png')});
+      await tab.evaluate(() => {
+        const original = window.fufeng.state;
+        window.fufeng.state = (...args) => {
+          window.hud = args[5] && JSON.parse(args[5]);
+          original(...args);
+        };
+      });
+      const rect = await tab.locator('#canvas').boundingBox();
+      const point = [rect.x + rect.width * 185/1280, rect.y + rect.height * 280/720];
+      if (touch) await tab.touchscreen.tap(...point);
+      else await tab.keyboard.press('Enter');
+      await tab.waitForFunction(() => window.hud?.stage === 2 && window.hud?.academy === 'potion' && !window.hud.reviewing);
+      await tab.screenshot({path: path.join(output, name + '-resumed.png')});
+    } finally {
+      await resumed.close();
     }
-    await menu(185, 280, 'academy');
-    await shot('reloaded');
-    await menu(651, 437, 'play'); // direct selection
-    await step(4, 0, 'potion');
     assert.deepEqual(errors, []);
   } catch (error) {
     await shot('failure').catch(() => {});

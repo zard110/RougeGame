@@ -114,7 +114,7 @@ async function run(browser, mobile) {
     await page.goto(url);
     await load();
     await shot('title');
-    await menu(185, 496, 'settings');
+    await menu(185, 444, 'settings');
     await menu(470, 340); // Low effects
     await menu(490, 545, 'title');
     const initialPeak = await audioPeak();
@@ -129,10 +129,14 @@ async function run(browser, mobile) {
     if (mobile) await press('#fullscreen');
     else await page.keyboard.press('F11');
     await page.waitForFunction(() => !document.fullscreenElement);
-    await menu(184, 338, 'styles');
-    await menu(301, 300, 'story');
+    await menu(184, 280, 'play');
+    await press('#pause');
+    await wait('pause');
+    await menu(360, 364, 'story'); // skip the introduction
     await menu(1040, 615, 'play');
     await page.locator('#pause').waitFor();
+    assert.equal(await page.locator('#pad [aria-disabled=true], #pad .guided').count(), 0);
+    if (mobile) assert.equal(await page.locator('#pad button:visible').count(), 5);
     if (mobile) {
       const driver = await context.newCDPSession(page);
       const point = async (selector, id, ratio) => {

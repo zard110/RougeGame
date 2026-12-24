@@ -37,7 +37,6 @@ class FloorLayer extends Node2D:
 	var sim
 	var details
 	var low:bool
-	var touch_ui:bool
 	var time:float
 	var offset:Vector2
 	var body:Font
@@ -47,7 +46,6 @@ class FloorLayer extends Node2D:
 		sim = c.sim
 		details = c.details
 		low = c.low
-		touch_ui = c.touch_ui
 		time = c.time
 		offset = c.offset
 		body = c.body

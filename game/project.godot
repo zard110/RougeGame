@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="缚风行"
-config/version="1.3.0"
+config/version="1.3.1"
 config/icon="res://app/mark.svg"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="FufengXing"

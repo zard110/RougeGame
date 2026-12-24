@@ -41,11 +41,11 @@ func _command(args: Array) -> void:
 		"pause":
 			if pressed and app.state == "play": app.change("pause")
 		"move":
-			if app.state != "play" or not active: return
+			if app.state != "play" or not active or (app.training and app.training.complete): return
 			var stick := Vector2(x,args[2]).limit_length()
 			app.held.stick = stick if stick.length() > 0.1 else Vector2.ZERO
 		"attack","dart","skill","dash","potion","interact":
-			if app.state != "play" or not active: return
+			if app.state != "play" or not active or (app.training and app.training.complete): return
 			if action == "attack":
 				if pressed: app.held.touch_attack = true
 				else: app.held.erase("touch_attack")
@@ -56,11 +56,12 @@ func _command(args: Array) -> void:
 func publish() -> void:
 	if not shell: return
 	var mode: String = app.sim.mode if app.sim else ""
-	var state := [app.state,mode,app.can_practice(),muted,app.profile.persistent,app.touch_ui]
+	var state := [app.state,mode,muted,app.profile.persistent,app.touch_ui]
 	var hud := ""
 	var lesson = app.training if app.state == "play" else null
 	if lesson:
-		state.append_array([lesson.lesson_index,lesson.phase,lesson.complete,lesson.prompt.goal,lesson.prompt.effect])
+		state.append_array([lesson.lesson_index,lesson.phase,lesson.complete,lesson.prompt.goal,
+			lesson.prompt.effect,lesson.prompt.ready,lesson.prompt.action])
 	if lesson or (app.touch_ui and app.state == "play" and mode == "combat"):
 		var tick: int = app.sim.tick
 		if state == last_state and tick >= hud_tick and tick < hud_tick+6: return
@@ -74,9 +75,11 @@ func publish() -> void:
 		if lesson:
 			values.merge({"academy":"" if lesson.complete else lesson.prompt.action,
 				"lesson":lesson.lesson_index,"phase":lesson.phase,"complete":lesson.complete,
+				"stage":app.intro_stage(),"reviewing":app.reviewing,"ready":lesson.prompt.ready,
+				"learned":lesson.learned,
 				"goal":lesson.prompt.goal,"effect":lesson.prompt.effect})
 		hud = JSON.stringify(values)
 	elif state == last_state:
 		return
 	last_state = state
-	shell.state(app.state,mode,app.can_practice(),muted,app.profile.persistent,hud)
+	shell.state(app.state,mode,false,muted,app.profile.persistent,hud)

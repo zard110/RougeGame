@@ -10,7 +10,6 @@ const FAINT := Color("f3cb8150")
 const NAMES = ["崩山斩","聚沙缚","飞燕环"]
 const SKILLS = ["重斩破开铁甲","将群敌拉到身前","旋身追击四周敌人"]
 const LESSON_ART := [3,6,4,5,7,0]
-const LESSON_TIPS := ["贴近后打出第三斩","闪出红色攻击范围","让红绳穿过敌人","试用三派绝招","受伤后恢复生命","选一面红旗前往"]
 var app
 var body := FontVariation.new()
 var brush := FontVariation.new()
@@ -35,8 +34,6 @@ func rebuild() -> void:
 	for i in n:
 		match app.state:
 			"title": boxes.append(Rect2(96,260+i*53,350,49))
-			"academy": boxes.append(Rect2(136+344*(i%3),199+164*floori(i/3.0),321,145) if i<6 else Rect2(510,539,260,56))
-			"graduated": boxes.append(Rect2(196,258+i*77,339,59))
 			"pause": boxes.append(Rect2(193,214+i*62,345,51) if app.training else Rect2(193,224+i*66,345,55))
 			"styles": boxes.append(Rect2(163+325*i,207,304,287) if i<3 else Rect2(511,541,258,52))
 			"settings": boxes.append(Rect2(321,179+68*i,638,55))
@@ -130,16 +127,10 @@ func title() -> void:
 		txt(app.entries[i],148,mid,34,WHITE if active else GOLD,true)
 		if app.entries[i]=="继续旅程":
 			txt("第 %d 间"%app.profile.data.active.room,329,mid,18,WHITE)
-		elif app.entries[i]=="新手教学":
-			var n := learned()
-			txt("共六课" if n==0 else "已学 %d / 6"%n,316,mid,20,WHITE if active else GOLD)
+		elif i==0 and app.needs_intro():
+			txt("从基础练起" if app.entries[i]=="启程" else "接着上次练",305,mid,19,WHITE if active else GOLD)
 	foot_wash(145)
-	if app.touch_ui:
-		txt("点按菜单选择    左手摇杆移动    右手按住连斩，轻点投镖",87,662,23,WHITE)
-	else:
-		txt("方向键选择    回车确认    鼠标点击",87,662,22,WHITE)
-		var k := printwork.key_labels(app.settings.keys)
-		txt("%s 连斩    %s 投镖与收镖    %s 流派技    %s 闪避    Esc 暂停"%[k.attack,k.dart,k.skill,k.dash],542,662,22,WHITE,false,650)
+	txt("点按菜单选择" if app.touch_ui else "方向键选择    回车确认    鼠标点击",87,662,22,WHITE)
 	if not app.web: txt("F11 切换全屏",87,696,18,GOLD)
 	elif app.profile.persistent: txt("旅程自动保存在此浏览器中",87,696,18,GOLD)
 	else: txt("浏览器无法保存进度，刷新或关闭页面后将丢失本次进度",87,696,18,GOLD)
@@ -172,7 +163,8 @@ func buttons(start := 0) -> void:
 func _draw() -> void:
 	if not app or app.state == "": return
 	if app.state == "play":
-		if app.mouse_aim and not app.touch_ui:
+		if app.training: transition()
+		if app.mouse_aim and not app.touch_ui and not (app.training and app.training.complete):
 			draw_arc(app.aiming,10,0,TAU,24,INK,4,true)
 			draw_arc(app.aiming,10,0,TAU,24,WHITE,2,true)
 			draw_circle(app.aiming,2,RED)
@@ -180,10 +172,8 @@ func _draw() -> void:
 	backdrop()
 	match app.state:
 		"title": title()
-		"academy": academy()
-		"graduated": lesson_sheet(true)
 		"pause":
-			if app.training: lesson_sheet(false)
+			if app.training: training_pause()
 			else: pause_sheet()
 		"confirm":
 			frame("重新启程",721,290)
@@ -207,55 +197,45 @@ func _draw() -> void:
 		printwork.swash(self,Rect2(150,642,980,77),INK)
 		center_text(app.flash if app.flash_time>0 else app.profile.error,679,21,GOLD)
 
-func learned() -> int:
-	var n := 0
-	for i in 6:
-		if app.profile.lesson_done(i): n += 1
-	return n
+# Let the strike, heal or recall finish in place. Only the lower margin
+# introduces the next move, leaving the fighters and the result legible.
+func transition() -> void:
+	var s = app.training
+	var stage:int = s.ORDER.find(s.lesson_index)
+	if not s.complete:
+		if not app.settings.low_fx and s.tick<14 and stage>0 and s.room_id!=s.STAGES[s.ORDER[stage-1]]:
+			draw_texture_rect(WASH,Rect2(0,-160,1280,1130),false,Color(INK,.28*(1-smoothstep(0.,14.,s.tick))))
+		return
+	var progress := clampf(float(app.feedback_ticks)/app.feedback_duration(),0,1)
+	var following := stage+1
+	var msg := "返回标题" if app.reviewing else "踏上旅程"
+	if following<s.ORDER.size():
+		msg = "接下来   "+s.TITLES[s.ORDER[following]]
+		if app.reviewing and following==s.ORDER.size()-1: msg = "到旗边结束重温"
+	var box := Rect2(408,631,464,74)
+	printwork.swash(self,box,Color("0b1e24ed"))
+	txt(msg,436,660,33,GOLD,true,408,true)
+	line_art(497,690,286)
+	var head := Vector2(497+286*progress,690)
+	draw_line(Vector2(497,690),head,GOLD,2.5,true)
+	knot(head,6,WHITE)
+	if not app.settings.low_fx and progress>.77 and following<s.ORDER.size() and s.room_id!=s.STAGES[s.ORDER[following]]:
+		var tint := Color(INK,smoothstep(.77,1.,progress)*.28)
+		draw_texture_rect(WASH,Rect2(0,-160,1280,1130),false,tint)
 
-func academy() -> void:
-	frame("新手教学",1120)
-	center_text("已学 %d / 6     任意选课，随时重练，不影响旅程进度。"%learned(),171,22,WHITE)
-	for i in 6:
-		var r: Rect2 = boxes[i]
-		var x := r.position.x
-		var y := r.position.y
-		var active: bool = i==app.focus
-		var done: bool = app.profile.lesson_done(i)
-		draw_texture_rect(VELLUM,r,false,Color.WHITE if active else Color("dfb471bb"))
-		draw_texture_rect(INK_PAPER,r.grow(-3 if active else -2),false,Color("efffff") if active else Color("c2d6d4"))
-		if active: stroke(Rect2(x+8,y+8,234,36))
-		txt("第%s课"%"一二三四五六"[i],x+22,y+26,22,WHITE if active else GOLD,true)
-		if done: txt("已学会",x+111,y+26,19,WHITE if active else Color("92ecd3"))
-		printwork.picture(self,LESSON_ART[i],Vector2(x+257,y+67),Vector2(103,99))
-		txt(app.entries[i],x+21,y+70,39,WHITE if active else GOLD,true)
-		txt(LESSON_TIPS[i],x+22,y+115,21,WHITE)
-	buttons(6)
-
-func lesson_sheet(done: bool) -> void:
+func training_pause() -> void:
 	var s = app.training
 	var i: int = s.lesson_index
 	var p: Dictionary = s.prompt
-	frame("本课完成" if done else "练习暂歇",1020)
-	center_text("第%s课   ·   %s      已学 %d / 6"%["一二三四五六"[i],s.TITLES[i],learned()],182,23,WHITE)
+	frame("暂歇",1020)
+	var note := "结束重温后返回标题，不影响旅程。" if app.reviewing else "跳过后直接启程，随时可从标题重温教学。"
+	center_text(note,182,22,WHITE)
 	buttons()
 	var r := Rect2(572,218,512,355)
 	draw_texture_rect(INK_PAPER,r.grow(4),false,Color("10080699"))
 	draw_texture_rect(VELLUM,r,false)
 	var ink := Color("382317")
 	var vermilion := Color("912618")
-	if i==3 and done:
-		txt("三式皆通",599,263,39,vermilion,true,458,true)
-		txt("正式启程时，每局选择一种流派",599,309,22,ink,false,458,true)
-		var tactics := ["重击前方，削去四层甲","拉近周围小敌并眩晕","跟随移动，最多连击五次"]
-		for j in 3:
-			var y := 358+j*54
-			printwork.picture(self,[3,4,6][j],Vector2(635,y),Vector2(46,45))
-			txt(app.Profile.STYLES[j],674,y,28,vermilion,true)
-			txt(tactics[j],757,y,22,ink)
-		printwork.swash(self,Rect2(656,504,344,3),Color("a97f4799"))
-		txt(lesson_control("skill")+"，默认冷却 6 秒",600,532,22,vermilion,false,456,true)
-		return
 	printwork.picture(self,LESSON_ART[i],Vector2(828,321),Vector2(179,155))
 	txt(p.goal,604,427,36,vermilion,true,448,true)
 	txt(p.effect,595,477,23,ink,false,466,true)
@@ -359,7 +339,6 @@ func records() -> void:
 	buttons()
 
 func story() -> void:
-	if app.can_practice(): practice_bell()
 	var r := Rect2(106,395,1068,251)
 	draw_texture_rect(SCROLL,r,false)
 	printwork.swash(self,Rect2(127,584,706,59),Color("10202bce"))
@@ -385,17 +364,7 @@ func story() -> void:
 		txt(rows[i],168,486+i*41,26,WHITE,false,937)
 	if app.touch_ui:
 		var hint := "稍候自动继续" if app.story_end!="archive" else "点按跳过，返回故事目录"
-		if app.story_end=="play" and app.sim.room==1:
-			hint = "左手摇杆移动，右手按住连斩，轻点闪避。"
-			if app.page>0: hint = "投镖后绕到敌人另一侧，再点收镖破甲。"
-			if app.can_practice(): hint = "点按断铃练习投镖与收镖，稍候自动开战。"
 		txt(hint,168,612,21,GOLD,false,626)
-	elif app.story_end=="play" and app.sim.room==1:
-		var k := printwork.key_labels(app.settings.keys)
-		var hint := "%s %s %s %s 移动    %s 连斩    %s 闪避    Esc 跳过"%[k.up,k.left,k.down,k.right,k.attack,k.dash]
-		if app.page>0: hint = "%s 投镖，走位后再按 %s 收镖破甲    %s 饮药    Esc 跳过"%[k.dart,k.dart,k.potion]
-		if app.can_practice(): hint = "投镖练习不会消耗招式。回车继续，Esc 跳过，稍候自动开战。"
-		txt(hint,168,612,20,GOLD,false,626)
 	elif app.story_end!="archive": txt("回车继续    Esc 跳过    稍候自动继续",168,612,19,MUTED)
 	else: txt("回车继续    Esc 返回故事目录",168,612,19,MUTED)
 	if app.story_end!="archive" and not app.settings.low_fx:
@@ -438,54 +407,6 @@ func guide() -> void:
 			txt(names[i],212,205+i*46,20,GOLD,false,173,true)
 		txt(desc[i],416,205+i*46,22,WHITE,false,631)
 	buttons()
-
-# The bell and cord are part of the narrator's overlay. No simulation state is changed.
-func practice_bell() -> void:
-	var stage: int = app.lesson
-	var since: float = app.elapsed-app.lesson_start
-	var recall: float = app.elapsed-app.lesson_return if stage==2 else -1
-	var swing := sin(recall*19.0)*exp(-2*recall) if recall>=0 else 0.0
-	var short_fx: bool = app.settings.low_fx
-	if short_fx: swing = 0
-	var hand:Vector2 = app.battle.actors.hand
-	if hand.is_zero_approx(): hand = Vector2(278,336)
-	var hook := Vector2(910,83)
-	var pivot := hook+Vector2(0,84).rotated(swing*0.17)
-	var anchor := pivot+Vector2(0,34).rotated(swing*0.48)
-	# The hook stays in place as the bell swings on its cord.
-	draw_line(hook-Vector2(0,83),pivot,INK,9,true)
-	draw_line(hook-Vector2(0,83),pivot,RED,5,true)
-	draw_set_transform(pivot,swing*.48)
-	printwork.picture(self,8,Vector2(-10,37),Vector2(114,97))
-	draw_set_transform(Vector2.ZERO)
-	if recall>=0 and not short_fx:
-		for side in [-1,1]:
-			for j in 3:
-				var radius := 50.0+fposmod(recall*104+j*21,63)
-				var angle := PI if side<0 else 0.0
-				draw_arc(anchor,radius,angle-.4,angle+.4,16,Color(WHITE,clampf(1.2-recall,0,1)),4,true)
-	if stage>0:
-		var t := clampf(since/.32,0,1)
-		if recall>=0: t = clampf(1-recall/.29,0,1)
-		if short_fx: t = 0.0 if recall>=0 else 1.0
-		var tip := hand.lerp(anchor,t)
-		if t>0.01:
-			var cord := PackedVector2Array()
-			for i in 24:
-				var f := i/23.0
-				cord.append(hand.lerp(tip,f)+Vector2(0,sin(f*PI)*16*(1-t)))
-			draw_polyline(cord,INK,9,true)
-			draw_polyline(cord,RED,6,true)
-			draw_polyline(cord,Color("ff915a"),1.5,true)
-			draw_set_transform(tip,hand.angle_to_point(anchor))
-			printwork.picture(self,4,Vector2(-19,5),Vector2(69,48))
-			draw_set_transform(Vector2.ZERO)
-	var action := printwork.key_label(app.settings.keys.dart)
-	var message: String = ["按 %s 或右键投镖，牵住断铃"%action,"再按 %s 或右键收镖，拉响断铃"%action,"铃响了，循着红绳去找风。"][stage]
-	if app.touch_ui and stage<2:
-		message = "点按断铃投镖，牵住断铃" if stage==0 else "再点一次收镖，拉响断铃"
-	panel(Rect2(350,105,482,63),Color("102128f5"),GOLD)
-	txt(message,365,136,24,WHITE,false,452,true)
 
 func pause_sheet() -> void:
 	var s = app.sim

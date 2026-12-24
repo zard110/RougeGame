@@ -105,7 +105,8 @@ func header(c) -> void:
 	var boss_units:Array = s.enemies.filter(func(e):return e.boss)
 	var danger:bool = p.hp*4<=p.max_hp
 	seal(c,Vector2(48,46),"镖",29)
-	lettering(c,Vector2(91,42),p.style+"流",28,GOLD,true)
+	var caption:String = "生命" if "lesson_index" in s and s.lesson_index!=3 else p.style+"流"
+	lettering(c,Vector2(91,42),caption,28,GOLD,true)
 	lettering(c,Vector2(305,41),"%d / %d"%[p.hp,p.max_hp],19,Color("ffab7b") if danger else IVORY,false,2)
 	gauge(c,91,213,p,Color("f04e32"),false)
 	if "lesson_index" in s:
@@ -158,17 +159,28 @@ func lesson_keys(c,action:String) -> void:
 func instruction(c) -> void:
 	var s = c.sim
 	var p:Dictionary = s.prompt
-	var n:int = s.lesson_index
+	var current:int = s.ORDER.find(s.lesson_index)
 	var col := GRASS if s.complete else GOLD
-	lettering(c,Vector2(993,44),"第%s课"%"一二三四五六"[n],23,col)
-	lettering(c,Vector2(1248,48),s.TITLES[n],35,IVORY,true,2)
-	lettering(c,Vector2(1246,82),"本课完成" if s.complete else p.progress,22,col,false,2)
+	var pos := Vector2(1020,32)
+	c.draw_line(pos,pos+Vector2(207,0),Color(GOLD,.45),2,true)
+	for i in s.ORDER.size():
+		var point := pos+Vector2(207*i/(s.ORDER.size()-1.0),0)
+		var reached:bool = i<current or (i==current and s.complete)
+		c.diamond(point,12 if i==current else 8,GOLD if i<=current else Color("8a8068"))
+		c.diamond(point,9 if i==current else 6,GOLD if reached else (RED if i==current else K))
+		if i==current: c.diamond(point,4,IVORY)
+	var detail:String = p.progress if p.progress!="" else s.TITLES[s.lesson_index]
+	if s.lesson_index==0 and p.action=="move": detail = "移动"
+	if s.lesson_index==5 and s.reviewing: detail = "重温"
+	lettering(c,Vector2(1124,78),detail,28,col,true,1)
 	c.draw_texture_rect(PAPER,Rect2(321,0,642,113),false,col)
 	c.draw_texture_rect(INK,Rect2(322,-3,640,114),false)
 	if s.complete:
 		seal(c,Vector2(422,55),"成",34)
-	else:
+	elif p.ready:
 		lesson_keys(c,p.action)
+	else:
+		picture(c,{"move":6,"attack":3,"dash":6,"potion":7,"dart":4,"skill":5,"interact":0}[p.action],Vector2(422,54),Vector2(98,82))
 	swash(c,Rect2(517,12,2,86),Color(col,.65))
 	var px := 38
 	while px>20 and c.body.get_string_size(p.goal,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>404: px -= 1
@@ -214,8 +226,14 @@ func skill(c,i:int,data:Array) -> void:
 	var empty:bool = i==4 and c.sim.player.flasks==0
 	var highlight:bool = i==1 and not c.sim.dart.is_empty()
 	var pop := GRASS if highlight else GOLD
-	if "lesson_index" in c.sim and c.sim.prompt.action==data[0] and not c.sim.complete:
-		swash(c,Rect2(x-13,650,173 if i!=4 else 244,64),RED)
+	if "lesson_index" in c.sim:
+		if data[0] not in c.sim.learned: return
+		if c.sim.prompt.action!=data[0]:
+			picture(c,3+i,pos,Vector2(39,39),Color("fff2df93"))
+			lettering(c,Vector2(x+55,688),data[1],21,Color("ffefd6aa"),true)
+			return
+		if c.sim.prompt.ready:
+			swash(c,Rect2(x-13,650,173 if i!=4 else 244,64),RED)
 	c.draw_circle(pos,26,Color("423325") if not cooling else Color("18232a"),true,-1,true)
 	c.draw_arc(pos,24,-1.45,4.56,48,Color("8e7146"),2,true)
 	if cooling:
@@ -237,8 +255,9 @@ func hud(c) -> void:
 	c.draw_texture_rect(WASH,Rect2(0,0,1280,101),false)
 	c.draw_set_transform(Vector2.ZERO)
 	var s = c.sim
-	if "lesson_index" in s and not c.touch_ui:
-		lettering(c,Vector2(853,691),"Esc   暂停",22,IVORY,false,1)
+	if "lesson_index" in s:
+		if s.complete: return
+		if not c.touch_ui: lettering(c,Vector2(853,691),"Esc   暂停",22,IVORY,false,1)
 	if c.touch_ui and s.gates.is_empty(): return
 	if not s.gates.is_empty():
 		if "lesson_index" in s: return
@@ -248,6 +267,8 @@ func hud(c) -> void:
 		var prompt := "靠近旗帜    按 %s 确认"%key_label(c.settings.keys.interact) if next=="" else "按 %s 前往   %s"%[key_label(c.settings.keys.interact),next]
 		if c.touch_ui:
 			prompt = "靠近旗帜，点按前往" if next=="" else "点按前往    "+next
+		if s.room==1 and s.gates.size()==2 and next=="":
+			prompt = "比较风险和奖励，走近一面旗"
 		lettering(c,Vector2(640,690),prompt,25,GOLD if next!="" else IVORY,false,1)
 		return
 	var p:Dictionary = s.player
@@ -266,27 +287,33 @@ func flag(c,g:Dictionary) -> void:
 	var pulse:float = 0 if c.low else sin(c.time*3)
 	var stamp := Color("aa3320") if near else Color("743c20")
 	var sign_text := "壹" if g==c.sim.gates[0] else "贰"
-	# The left thumb must not cover the lower path's reward.
-	var dx := 242 if c.touch_ui and "lesson_index" in c.sim else 0
-	var r := Rect2(33+dx,q.y-108,380,161)
-	c.draw_texture_rect(PAPER,Rect2(r.position+Vector2(3,5),r.size),false,Color("170e07a8"))
-	c.draw_texture_rect(PAPER,r,false,Color.WHITE if near else Color("f7efde"))
-	swash(c,Rect2(45+dx,q.y-30,343,3),Color("924322b2"))
-	seal(c,Vector2(78+dx,q.y-66),sign_text,22,stamp)
-	c.label(Vector2(113+dx,q.y-52),g.title,34,K,true)
-	c.label(Vector2(334+dx,q.y-58),g.risk,18,Color("8c2e20"),false,true)
-	var icon_id := 3
-	if g.reward in ["金疮散","水囊","饮月碗","镖局令","补给","歇脚","续命线"]: icon_id = 7
-	if g.reward in ["引沙铃","换气诀","铜护腕","驼绒袄"]: icon_id = 8
-	if g.reward in ["轻身符","踏雪靴"]: icon_id = 6
-	if g.reward in ["回风结","追星纹","穿甲锥","鹰爪钩","燕尾镖"]: icon_id = 4
-	if g.reward in ["破阵旗","赤心印","断玉佩"]: icon_id = 5
-	picture(c,icon_id,Vector2(372+dx,q.y-1),Vector2(55,55),Color("8d543175"))
-	c.label(Vector2(63+dx,q.y+4),g.reward,23,DARK)
-	c.label(Vector2(63+dx,q.y+32),g.desc,18,K)
-	if near:
-		swash(c,Rect2(185+dx,q.y-26,165,39),RED)
-		c.label(Vector2(266+dx,q.y), "已选中",18,IVORY,false,true)
+	var practice:bool = "lesson_index" in c.sim
+	if practice:
+		c.draw_texture_rect(c.details.glow,Rect2(q-Vector2(153,75),Vector2(306,150)),false,Color(GOLD,.67+pulse*.14))
+		if not near:
+			swash(c,Rect2(q+Vector2(-87,-100),Vector2(154,50)),K)
+			lettering(c,q+Vector2(-10,-66),"走进旗圈",25,GOLD,false,1)
+			c.draw_colored_polygon([q+Vector2(-22,-52),q+Vector2(2,-52),q+Vector2(-10,-37)],K)
+	else:
+		var r := Rect2(33,q.y-108,380,161)
+		c.draw_texture_rect(PAPER,Rect2(r.position+Vector2(3,5),r.size),false,Color("170e07a8"))
+		c.draw_texture_rect(PAPER,r,false,Color.WHITE if near else Color("f7efde"))
+		swash(c,Rect2(45,q.y-30,343,3),Color("924322b2"))
+		seal(c,Vector2(78,q.y-66),sign_text,22,stamp)
+		c.label(Vector2(113,q.y-52),g.title,34,K,true)
+		c.label(Vector2(334,q.y-58),g.risk,18,Color("8c2e20"),false,true)
+		var icon_id := 3
+		if g.reward in ["金疮散","水囊","饮月碗","镖局令","补给","歇脚","续命线"]: icon_id = 7
+		if g.reward in ["引沙铃","换气诀","铜护腕","驼绒袄"]: icon_id = 8
+		if g.reward in ["轻身符","踏雪靴"]: icon_id = 6
+		if g.reward in ["回风结","追星纹","穿甲锥","鹰爪钩","燕尾镖"]: icon_id = 4
+		if g.reward in ["破阵旗","赤心印","断玉佩"]: icon_id = 5
+		picture(c,icon_id,Vector2(372,q.y-1),Vector2(55,55),Color("8d543175"))
+		c.label(Vector2(63,q.y+4),g.reward,23,DARK)
+		c.label(Vector2(63,q.y+32),g.desc,18,K)
+		if near:
+			swash(c,Rect2(185,q.y-26,165,39),RED)
+			c.label(Vector2(266,q.y), "已选中",18,IVORY,false,true)
 	# Keep the path to the player entirely open. A pair of crescent strokes
 	# and short brush tips point to the 88-pixel interaction radius at the flag.
 	c.draw_set_transform(q,0,Vector2(1,.48))
@@ -326,7 +353,7 @@ func flag(c,g:Dictionary) -> void:
 	c.draw_set_transform(foot,pulse*.015)
 	picture(c,0,Vector2(44,-92),Vector2(165,189))
 	c.draw_set_transform(Vector2.ZERO)
-	seal(c,q+Vector2(192,-67),sign_text,21,stamp)
+	if not practice: seal(c,q+Vector2(192,-67),sign_text,21,stamp)
 
 func tool(c,trap:Dictionary,tint:Color) -> void:
 	var live:bool = trap.active

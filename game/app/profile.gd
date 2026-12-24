@@ -15,7 +15,7 @@ var persistent := true
 var data := {
 	"settings":{"keys":DEFAULTS.duplicate(), "music":0.65, "sfx":0.8, "low_fx":false},
 	"runs":0,"wins":0,"best":0,"kills":0,"fastest":0,
-	"styles":["裂甲"],"stories":[], "serial":0,"settled":0,"active":{},"lessons":0
+	"styles":["裂甲"],"stories":[], "serial":0,"settled":0,"active":{},"lessons":0,"intro_step":-1
 }
 
 func open(folder: String) -> void:
@@ -60,6 +60,7 @@ func decode_slot(buffer: PackedByteArray) -> Dictionary:
 	if not d is Dictionary or not d.get("revision") is int: return {}
 	# Older slots have no lesson checklist. Keep the embedded run untouched.
 	if not d.has("lessons"): d.lessons = 0
+	if not d.has("intro_step"): d.intro_step = -1
 	for field in data:
 		if field == "revision": continue
 		if typeof(d.get(field)) != typeof(data[field]): return {}
@@ -71,9 +72,12 @@ func decode_slot(buffer: PackedByteArray) -> Dictionary:
 func lesson_done(index: int) -> bool:
 	return (data.lessons & (1 << index)) != 0
 
-func finish_lesson(index: int) -> void:
-	if lesson_done(index): return
-	data.lessons |= 1 << index
+# The 1.3 checklist can contain arbitrary gaps. Once entry is recorded,
+# resume strictly at the next step in the continuous sequence.
+func save_intro(step: int, finished := -1) -> void:
+	if step<=data.intro_step: return
+	if finished>=0: data.lessons |= 1 << finished
+	data.intro_step = step
 	commit()
 
 func commit() -> bool:

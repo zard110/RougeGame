@@ -120,22 +120,11 @@ func live() -> void:
 	app._physics_process(1.0/60.0)
 	check(app.page==1,"automatic story progress")
 	var untouched = app.sim.snapshot()
-	app.binding = "dart"
-	app.rebind(KEY_X)
 	key(KEY_K)
-	check(app.lesson==0,"practice ignores old binding")
-	key(KEY_X)
-	check(app.lesson==1 and app.sim.snapshot()==untouched,"practice cast")
-	app.elapsed = .5
-	key(KEY_X)
-	app.elapsed = 1.51
-	app.tick_lesson()
-	check(app.state=="play" and app.sim.snapshot()==untouched and app.controls().get("dart",false)==false,"practice opens combat without casting")
-	app.binding = "dart"
-	app.rebind(KEY_K)
-	app.tell(app.sim.title,app.sim.story(),"play")
+	key(KEY_K,false)
+	check(app.state=="story" and app.page==1 and app.sim.snapshot()==untouched,"story has no second dart lesson")
 	key(KEY_ESCAPE)
-	check(app.state=="play","skip story")
+	check(app.state=="play" and not app.controls().has("dart"),"skip story without casting")
 	key(KEY_J)
 	var e := InputEventMouseMotion.new()
 	e.position = Vector2(700,384)

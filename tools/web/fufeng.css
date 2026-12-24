@@ -363,6 +363,8 @@ noscript { top: 57%; }
   box-shadow: 0 0 0 5px #40260b, 0 0 16px 5px #ffbd42bb, inset 0 0 0 2px #ffdb7788;
 }
 #stick.guided i { background: #ae3524; border-color: #fff2c5; }
+#pad [aria-disabled="true"] { opacity: .32; cursor: default; }
+#pad button[aria-disabled="true"] { filter: saturate(.36); }
 @media (orientation: portrait) {
   #pad { --unit: clamp(44px, 14cqmin, 68px); }
 }

@@ -13,6 +13,7 @@ var settings: Dictionary
 var menu := Menu.new()
 var sim
 var training
+var reviewing := false
 var feedback_ticks := 0
 var battle
 var sound
@@ -29,10 +30,6 @@ var pulses := {}
 var mouse_aim := false
 var run_id := 0
 var page := -1
-var lesson := 0
-var lesson_start := 0.0
-var lesson_return := 0.0
-var bell_rung := false
 var lines := []
 var story_title := ""
 var story_end := "play"
@@ -114,10 +111,11 @@ func save_run() -> void:
 		profile.checkpoint(sim,run_id,page if state=="story" and story_end=="play" else -1)
 
 func begin(style: String, seed_value: int, resume := false) -> void:
-	if training: change("title")
 	if not ResourceLoader.exists(SIM_PATH) or not ResourceLoader.exists(VIEW_PATH):
 		note("关卡资源未就绪")
 		return
+	training = null
+	reviewing = false
 	sim = load(SIM_PATH).new()
 	if resume:
 		run_id = profile.data.active.id
@@ -126,6 +124,7 @@ func begin(style: String, seed_value: int, resume := false) -> void:
 			note("续玩记录版本不兼容，请重新启程")
 			return
 	else:
+		profile.data.intro_step = -1
 		profile.data.serial += 1
 		run_id = profile.data.serial
 		sim.start(test.seed_value if test else seed_value, style)
@@ -139,15 +138,41 @@ func create_battle() -> void:
 	add_child(battle)
 	move_child(battle,0)
 
-func first_unfinished() -> int:
-	for i in Training.TITLES.size():
-		if not profile.lesson_done(i): return i
-	return -1
+func intro_stage() -> int:
+	if training: return Training.ORDER.find(training.lesson_index)
+	if profile.data.intro_step>=0: return mini(profile.data.intro_step,Training.ORDER.size())
+	for stage in Training.ORDER.size():
+		if not profile.lesson_done(Training.ORDER[stage]): return stage
+	return Training.ORDER.size()
+
+func needs_intro() -> bool:
+	var d := profile.data
+	return d.active.is_empty() and d.serial==0 and d.runs==0 and (d.intro_step>=0 or intro_stage()<Training.ORDER.size())
+
+func start_intro(review: bool) -> void:
+	reviewing = review
+	var stage := 0 if review else intro_stage()
+	if stage==Training.ORDER.size():
+		# Closed during the very last success animation.
+		finish_intro()
+		return
+	if not reviewing: profile.save_intro(stage)
+	start_lesson(Training.ORDER[stage])
+
+func finish_intro() -> void:
+	if reviewing or not profile.data.active.is_empty():
+		change("title")
+	else:
+		begin("裂甲",randi())
+
+func feedback_duration() -> int:
+	return Training.FEEDBACK_TICKS + (18 if intro_stage()==Training.ORDER.size()-1 else 0)
 
 func start_lesson(index: int) -> void:
 	run_id = 0
 	feedback_ticks = 0
 	training = Training.new()
+	training.reviewing = reviewing
 	training.start_lesson(index)
 	sim = training
 	create_battle()
@@ -167,36 +192,13 @@ func load_room(index: int) -> void:
 	save_run()
 
 func tell(heading: String, text: Array, dest: String, index := 0) -> void:
-	lesson = 0
-	bell_rung = false
 	story_title = heading
 	lines = text
 	story_end = dest
 	page = index
 	change("story")
 
-func can_practice() -> bool:
-	return state=="story" and page==1 and story_end=="play" and sim and sim.room==1 and profile.data.runs==0
-
-func practice() -> void:
-	if lesson==0:
-		lesson_start = elapsed
-		lesson = 1
-		cue("cast")
-	elif lesson==1:
-		lesson = 2
-		lesson_return = maxf(elapsed,lesson_start+0.42)
-		cue("recall")
-
-func tick_lesson() -> void:
-	if not can_practice() or lesson!=2: return
-	if elapsed>=lesson_return and not bell_rung:
-		cue("choice")
-		bell_rung = true
-	if elapsed>=lesson_return+0.95: advance()
-
 func story_duration() -> float:
-	if can_practice() and lesson>0: return maxf(8.0,maxf(lesson_start+5.0,lesson_return+1.0))
 	return maxf(6.0,lines[page].length()*0.22)
 
 func advance(skip := false) -> void:
@@ -212,9 +214,15 @@ func step(actions: Dictionary, present := true) -> void:
 	# Lessons use the same controls and view, but never advance or settle a run.
 	if training and training.complete:
 		training.advance_feedback()
-		if present: battle.present(sim,settings)
 		feedback_ticks += 1
-		if feedback_ticks >= 54: change("graduated")
+		if feedback_ticks >= feedback_duration():
+			if not training.advance_segment():
+				finish_intro()
+				return
+			clear_actions()
+			feedback_ticks = 0
+			elapsed = 0.0
+		if present: battle.present(sim,settings)
 		return
 	var room_before: int = sim.room
 	var old_mode: String = sim.mode
@@ -223,7 +231,7 @@ func step(actions: Dictionary, present := true) -> void:
 		for ev in sim.events: cue(ev.type)
 	if training:
 		if training.complete:
-			profile.finish_lesson(training.lesson_index)
+			if not reviewing: profile.save_intro(intro_stage()+1,training.lesson_index)
 			clear_actions()
 		if present: battle.present(sim,settings)
 	elif sim.mode in ["win","loss"]:
@@ -240,18 +248,19 @@ func step(actions: Dictionary, present := true) -> void:
 		if old_mode != sim.mode: save_run()
 		if present: battle.present(sim,settings)
 
-func change(next: String, cursor := -1) -> void:
+func change(next: String, cursor := 0) -> void:
 	if next in ["settings","archive","records","guide"]:
 		if state in ["title","pause","result"]:
 			origin = state
 			return_focus = focus
 			if next == "archive": archive_page = 0
-	if next in ["title","academy"] or (training and next=="styles"):
+	if next=="title":
 		if battle:
 			battle.queue_free()
 			battle = null
 		sim = null
 		training = null
+		reviewing = false
 		music("title")
 	if next == "pause": save_run()
 	state = next
@@ -262,21 +271,16 @@ func change(next: String, cursor := -1) -> void:
 	binding = ""
 	match state:
 		"title":
-			entries = ["新手教学","启程","战绩与流派","故事回看","设置"]
+			entries = ["启程","战绩与流派","故事回看","设置"]
 			if not web: entries.append("退出游戏")
-			if not profile.data.active.is_empty(): entries.push_front("继续旅程")
-			elif cursor<0 and (profile.data.runs>0 or first_unfinished()<0): cursor = entries.find("启程")
-		"academy":
-			entries = Training.TITLES + ["返回标题"]
-			if cursor<0: cursor = first_unfinished()
-		"graduated":
-			var primary := "下一课"
-			if training.lesson_index+1==Training.TITLES.size():
-				primary = "启程" if profile.data.active.is_empty() else "继续旅程"
-			entries = [primary,"重新练习","教学选关","返回标题"]
+			if needs_intro():
+				if profile.data.intro_step>=0 or profile.data.lessons!=0: entries[0] = "继续入门"
+			else:
+				entries.insert(1,"重温教学")
+				if not profile.data.active.is_empty(): entries.push_front("继续旅程")
 		"styles": entries = ["裂甲","牵引","回旋","返回"]
 		"pause":
-			if training: entries = ["继续练习","重新练习","教学选关","招式手册","设置","返回标题"]
+			if training: entries = ["继续练习","重练本段","结束重温" if reviewing else "跳过教学","招式手册","设置","返回标题"]
 			else: entries = ["继续战斗","招式手册","设置","故事回看","保存并返回标题"]
 		"settings": entries = ["音乐","音效","低特效","按键设置","恢复默认","返回"]
 		"bindings": entries = KEY_LABELS + ["返回"]
@@ -307,8 +311,7 @@ func back() -> void:
 			change(origin,return_focus)
 		"confirm": change("styles",Profile.STYLES.find(pending_style))
 		"story": advance(true)
-		"graduated": change("academy")
-		"styles","result","academy": change("title")
+		"styles","result": change("title")
 		"title":
 			if not web: select_item(entries.size()-1)
 
@@ -316,15 +319,6 @@ func select_item(index: int) -> void:
 	if index == focus: return
 	focus = index
 	cue("ui_move")
-
-func move_row(dir: int) -> void:
-	if state=="academy":
-		# Two rows of three lessons and a centered return button.
-		if focus==6: select_item(1 if dir>0 else 4)
-		else:
-			var target := focus+3*dir
-			select_item(target if target>=0 and target<6 else 6)
-	else: select_item(posmod(focus+dir,entries.size()))
 
 func adjust(dir: int) -> void:
 	if state == "settings" and focus < 3:
@@ -343,9 +337,6 @@ func adjust(dir: int) -> void:
 func accept() -> void:
 	var label: String = entries[focus]
 	cue("ui_accept")
-	if state=="academy" and focus<Training.TITLES.size():
-		start_lesson(focus)
-		return
 	if state == "bindings" and focus < 10:
 		binding = Profile.DEFAULTS.keys()[focus]
 		return
@@ -355,11 +346,13 @@ func accept() -> void:
 		tell(item.title,item.lines,"archive")
 		return
 	match label:
-		"新手教学","教学选关": change("academy")
-		"下一课": start_lesson(training.lesson_index+1)
-		"重新练习": start_lesson(training.lesson_index)
+		"重温教学": start_intro(true)
+		"重练本段": start_lesson(training.lesson_index)
+		"跳过教学","结束重温": finish_intro()
 		"继续旅程": begin("",0,true)
-		"启程","再次启程": change("styles")
+		"启程","继续入门","再次启程":
+			if needs_intro(): start_intro(false)
+			else: change("styles")
 		"战绩与流派": change("records")
 		"设置": change("settings")
 		"故事回看": change("archive")
@@ -412,6 +405,9 @@ func rebind(code: Key) -> void:
 
 func _input(event: InputEvent) -> void:
 	if test or state.is_empty(): return
+	handle_input(event)
+
+func handle_input(event: InputEvent) -> void:
 	if web and event is InputEventScreenTouch:
 		if event.pressed and not event.canceled and state != "play": click_menu(event.position)
 		return
@@ -427,22 +423,22 @@ func _input(event: InputEvent) -> void:
 			var win := get_window()
 			win.mode = Window.MODE_WINDOWED if win.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		elif code == KEY_ESCAPE: back()
-		elif can_practice() and key_names.get(code,"")=="dart": practice()
 		elif state == "play":
+			if training and training.complete: return
 			if key_names.has(code):
 				var action: String = key_names[code]
 				if action in ["attack","dart","skill"]: mouse_aim = false
 				held[action] = true
 				pulses[action] = true
 		elif code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E]: accept()
-		elif code in [KEY_UP,KEY_W]: move_row(-1)
-		elif code in [KEY_DOWN,KEY_S]: move_row(1)
-		elif code==KEY_TAB: select_item((focus+1)%entries.size())
+		elif code in [KEY_UP,KEY_W]: select_item(posmod(focus-1,entries.size()))
+		elif code in [KEY_DOWN,KEY_S,KEY_TAB]: select_item((focus+1)%entries.size())
 		elif code in [KEY_LEFT,KEY_A]: adjust(-1)
 		elif code in [KEY_RIGHT,KEY_D]: adjust(1)
 	elif event is InputEventMouseMotion or event is InputEventMouseButton:
 		var click: bool = event is InputEventMouseButton and event.pressed
 		if state == "play":
+			if training and training.complete: return
 			var keyboard_attack := held.has("attack") or pulses.has("attack") or pulses.has("dart") or pulses.has("skill")
 			if click or (event is InputEventMouseMotion and not keyboard_attack and not held.has("touch_attack")):
 				mouse_aim = true
@@ -456,8 +452,7 @@ func _input(event: InputEvent) -> void:
 				if event.button_index == MOUSE_BUTTON_RIGHT and click: pulses.dart = true
 			return
 		if click and event.button_index == MOUSE_BUTTON_RIGHT:
-			if can_practice(): practice()
-			elif binding != "": binding = ""
+			if binding != "": binding = ""
 			else: back()
 			return
 		if click and event.button_index == MOUSE_BUTTON_LEFT:
@@ -469,9 +464,6 @@ func _input(event: InputEvent) -> void:
 func click_menu(pos: Vector2) -> void:
 	if binding != "":
 		if web: binding = ""
-		return
-	if web and can_practice() and Rect2(334,69,674,237).has_point(pos):
-		practice()
 		return
 	var target: int = menu.hit(pos)
 	if target == -1: return
@@ -496,7 +488,6 @@ func _physics_process(dt: float) -> void:
 	if web and not web.active: return
 	elapsed += dt
 	flash_time -= dt
-	tick_lesson()
 	if test:
 		test.advance()
 	elif state == "play":

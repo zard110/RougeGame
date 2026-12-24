@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 
 [assembly: AssemblyTitle("缚风行 · 网页版")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 internal static class Launcher
 {
@@ -49,7 +49,7 @@ internal static class Launcher
             server.Start();
             address = "127.0.0.1:" + ((IPEndPoint)server.LocalEndpoint).Port;
             string url = "http://" + address + "/";
-            Console.WriteLine("缚风行 · 网页版  1.3.0");
+            Console.WriteLine("缚风行 · 网页版  1.3.1");
             Console.WriteLine(url);
             Console.WriteLine("游玩期间请保留此窗口。关闭窗口或按 Ctrl+C 即可结束服务。");
             if (open)
